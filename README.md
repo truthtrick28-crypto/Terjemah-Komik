@@ -1,0 +1,2 @@
+# Terjemah-Komik
+Penerjemah Komik
