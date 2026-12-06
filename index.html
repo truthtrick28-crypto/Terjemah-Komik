@@ -55,7 +55,6 @@
       min-height: 100vh;
     }
 
-    /* Scrollbar halus */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #0b0d12; }
     ::-webkit-scrollbar-thumb { background: #273043; border-radius: 9999px; }
@@ -111,7 +110,6 @@
       cursor: grabbing;
     }
 
-    /* Mode Tambah Balon Manual */
     body.add-bubble-cursor .page-stage {
       cursor: crosshair;
     }
@@ -143,7 +141,7 @@
 <body class="flex flex-col">
 
   <!-- TOAST NOTIFICATION (NON-BLOCKING) -->
-  <div id="toastStack" class="fixed bottom-5 right-4 z-[90] flex flex-col gap-2 pointer-events-none max-w-[92vw] sm:max-w-sm"></div>
+  <div id="toastStack" class="fixed bottom-5 right-4 z-[95] flex flex-col gap-2 pointer-events-none max-w-[92vw] sm:max-w-sm"></div>
 
   <!-- HIDDEN FILE INPUTS (TERHUBUNG LANGSUNG KE <label for="...">) -->
   <input id="inputFiles" type="file" multiple class="sr-file-input" />
@@ -156,15 +154,15 @@
       <div class="flex items-center gap-2 text-amber-200">
         <span class="text-base shrink-0">⚠️</span>
         <span>
-          Anda menjalankan aplikasi ini di <strong>GitHub Pages / hosting mandiri</strong>. Tempel <strong>Gemini API Key gratis</strong> dari Google AI Studio agar proses terjemahan berjalan lancar.
+          Anda membuka aplikasi di <strong>GitHub Pages / hosting mandiri</strong>. Tempel <strong>API Key</strong> (<code class="text-amber-100">AQ...</code> dari Google AI Studio, <code class="text-amber-100">gsk_...</code> dari Groq, atau <code class="text-amber-100">AIza...</code>) agar terjemahan aktif.
         </span>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-bgCard hover:bg-slate-800 border border-amber-500/40 text-amber-200 font-bold">
-          Ambil API Key Gratis ↗
+        <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-bgCard hover:bg-slate-800 border border-amber-500/40 text-amber-200 font-bold">
+          Groq Key (2 Klik) ↗
         </a>
         <button id="btnBannerOpenApiKey" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">
-          🔑 Tempel API Key
+          🔑 Pasang API Key
         </button>
       </div>
     </div>
@@ -190,7 +188,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-white">KomikScan Pro</h1>
-            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Glyph Inpaint</span>
+            <span id="activeProviderBadge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Auto Router</span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block">Penerjemah & Pembaca Multi-Chapter • Masuk Presisi ke Balon Asli</p>
         </div>
@@ -219,7 +217,7 @@
           <span class="hidden md:inline">Glosarium</span>
         </button>
 
-        <button id="btnOpenSettings" type="button" class="min-h-[44px] px-3 rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-slate-200 text-xs font-bold flex items-center gap-1.5" title="Pengaturan Gemini API Key">
+        <button id="btnOpenSettings" type="button" class="min-h-[44px] px-3 rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-slate-200 text-xs font-bold flex items-center gap-1.5" title="Pengaturan Multi-Provider API Key">
           <span>🔑</span>
           <span>API Key</span>
           <span id="apiKeyStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
@@ -299,7 +297,7 @@
         </label>
         <select id="toneSelect" class="w-full min-h-[42px] bg-bgCard border border-borderSubtle rounded-xl px-3 text-xs font-bold text-white focus:outline-none focus:border-indigo-500">
           <option value="casual">Natural Scanlation (Kasual & Hidup)</option>
-          <option value="dramatic">Dramatis / Aksi / Thriller</option>
+          <option value="comedy">Komedi / Santai (Bahasa Gaul Luwes)</option>
           <option value="murim">Murim / Kultivasi / Fantasi Kerajaan</option>
         </select>
         <p id="toneHint" class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
@@ -311,7 +309,7 @@
       <div class="px-3.5 py-2.5 border-b border-borderSubtle flex items-center justify-between">
         <span class="text-xs font-extrabold text-slate-200">Daftar Chapter (<span id="sidebarChapterCount">0</span>)</span>
         <div class="flex items-center gap-2">
-          <button id="btnDownloadZip" type="button" class="hidden text-[11px] font-bold text-indigo-400 hover:text-indigo-300">Simpan ZIP</button>
+          <button id="btnDownloadZip" type="button" class="hidden text-[11px] font-bold text-indigo-400 hover:text-indigo-300">📥 Simpan ZIP</button>
           <button id="btnClearAll" type="button" class="hidden text-[11px] font-bold text-rose-400 hover:text-rose-300">Hapus</button>
         </div>
       </div>
@@ -512,41 +510,57 @@
     </div>
   </div>
 
-  <!-- MODAL 4: PENGATURAN GEMINI API KEY (GITHUB PAGES / SELF-HOSTING) -->
-  <div id="modalSettings" class="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="bg-bgBar border border-borderSubtle rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+  <!-- MODAL 4: PENGATURAN MULTI-PROVIDER API KEY & TESTER 1-KLIK -->
+  <div id="modalSettings" class="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-bgBar border border-borderSubtle rounded-3xl max-w-lg w-full p-6 shadow-2xl my-auto">
       <div class="flex items-center justify-between mb-3">
         <div class="flex items-center gap-2">
           <span class="text-lg">🔑</span>
-          <h3 class="text-base font-extrabold text-white">Pengaturan Gemini API Key</h3>
+          <h3 class="text-base font-extrabold text-white">Multi-Provider API Key</h3>
         </div>
         <button id="btnCloseSettings" type="button" class="min-w-[40px] min-h-[40px] rounded-xl bg-bgCard hover:bg-slate-800 text-slate-300 flex items-center justify-center">✕</button>
       </div>
 
       <div id="settingsContextNote" class="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-xs text-slate-300 mb-4 leading-relaxed">
-        Jika kode ini di-deploy ke <strong>GitHub Pages</strong> atau dibuka mandiri di luar Canvas preview, tempelkan <strong>Gemini API Key</strong> Anda agar penerjemahan aktif.
+        Mendukung otomatis <strong>Google AI Studio (<code class="text-indigo-200">AQ...</code>)</strong>, <strong>Gemini Standar (<code class="text-indigo-200">AIza...</code>)</strong>, maupun <strong>Groq Vision (<code class="text-emerald-300">gsk_...</code>)</strong> untuk GitHub Pages.
       </div>
 
-      <div class="space-y-4 text-xs">
+      <div class="space-y-3.5 text-xs">
         <div>
           <div class="flex items-center justify-between mb-1.5">
-            <label for="inputApiKey" class="font-bold text-slate-200">Gemini API Key</label>
-            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:text-indigo-300 font-bold">
-              Dapatkan API Key Gratis di Google AI Studio ↗
+            <label for="inputApiKey" class="font-bold text-slate-200">Tempel API Key Anda</label>
+            <span id="detectedKeyBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-borderSubtle">
+              Mode: Canvas Preview (Tanpa Key)
+            </span>
+          </div>
+          <input id="inputApiKey" type="text" autocomplete="off" spellcheck="false" placeholder="Tempel AQ.... / gsk_.... / AIzaSy.... di sini" class="w-full min-h-[44px] bg-bgCard border border-borderSubtle rounded-xl px-3.5 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono" />
+        </div>
+
+        <!-- Hasil Tes Koneksi 1-Klik -->
+        <div id="testKeyResultBox" class="hidden p-3 rounded-xl border text-xs leading-relaxed"></div>
+
+        <!-- Opsi Cadangan Groq 2-Klik Tanpa Google Cloud -->
+        <div class="p-3 rounded-2xl bg-bgCard/80 border border-borderSubtle space-y-1.5">
+          <div class="font-bold text-emerald-300 flex items-center justify-between">
+            <span>⚡ Opsi Paling Gampang (2 Klik): Groq Vision API</span>
+            <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="underline text-emerald-400 hover:text-emerald-300">
+              Buat Key Groq ↗
             </a>
           </div>
-          <input id="inputApiKey" type="password" placeholder="Tempel AIzaSy... di sini (kosongkan jika di Canvas)" class="w-full min-h-[44px] bg-bgCard border border-borderSubtle rounded-xl px-3.5 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono" />
-          <p class="text-[11px] text-slate-400 mt-1.5">
-            API Key disimpan secara lokal di browser Anda (<code class="text-slate-300">localStorage</code>) dan hanya dikirim langsung ke server resmi Google Gemini.
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Jika kunci Google terasa rumit, buka <strong>console.groq.com/keys</strong> → masuk akun Google → klik <em>Create API Key</em> → salin kode <code class="text-slate-200">gsk_...</code> dan tempel di atas.
           </p>
         </div>
 
-        <div class="flex items-center justify-between gap-2 pt-1">
-          <button id="btnClearApiKey" type="button" class="min-h-[42px] px-3.5 rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-slate-300 font-bold">
-            Hapus Key
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button id="btnTestApiKey" type="button" class="min-h-[42px] px-3.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/45 text-emerald-300 font-extrabold">
+            ⚡ Tes Koneksi Key
           </button>
-          <button id="btnSaveSettings" type="button" class="flex-1 min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold shadow-lg shadow-indigo-600/25">
-            Simpan & Lanjutkan Terjemahan
+          <button id="btnClearApiKey" type="button" class="min-h-[42px] px-3 rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-slate-300 font-bold">
+            Hapus
+          </button>
+          <button id="btnSaveSettings" type="button" class="flex-1 min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold shadow-lg shadow-indigo-600/25">
+            Simpan & Lanjutkan
           </button>
         </div>
       </div>
@@ -579,7 +593,8 @@
             <option value="comic">Dialog Komik (Comic Neue)</option>
             <option value="shout">Teriakan (Bangers)</option>
             <option value="narration">Narasi (Sans Bold)</option>
-            <option value="hand">Tulisan Tangan (Patrick Hand)</option>
+            <option value="handwriting">Tulisan Tangan (Patrick Hand)</option>
+            <option value="sfx">Efek Suara / SFX (Anton)</option>
           </select>
         </div>
         <div>
@@ -613,13 +628,12 @@
 
       /**
        * ==========================================================================
-       * 1. STATE APLIKASI & DETEKSI LINGKUNGAN (CANVAS VS GITHUB PAGES)
+       * 1. STATE APLIKASI & MULTI-PROVIDER API KEY DETECTION
        * ==========================================================================
        */
-      const defaultApiKey = ""; // Otomatis di-inject di Canvas Preview (googleusercontent.com)
-      const GEMINI_MODEL = "gemini-2.5-flash";
+      const defaultApiKey = ""; // Otomatis di-inject saat berjalan di Canvas Preview
       const MAX_WORKERS = 4;
-      const STORAGE_API_KEY = "komikscan_gemini_api_key";
+      const STORAGE_API_KEY = "komikscan_api_key";
       const STORAGE_GLOSSARY = "komikscan_pro_glossary";
 
       function safeStorageGet(key, fallback) {
@@ -637,9 +651,7 @@
           } else {
             window.localStorage.removeItem(key);
           }
-        } catch (e) {
-          // Abaikan jika sandbox memblokir localStorage
-        }
+        } catch (e) {}
       }
 
       function isCanvasHost() {
@@ -647,12 +659,66 @@
         return host.includes("googleusercontent.com") || host.includes("scf.usercontent.goog");
       }
 
+      /**
+       * Mendeteksi otomatis jenis provider berdasarkan awalan API Key:
+       * - 'AQ.'  -> vertex_express (Google AI Studio / Vertex AI Express)
+       * - 'AIza' -> gemini_standard (Gemini Developer API)
+       * - 'gsk_' -> groq_vision (Groq OpenAI-compatible Vision API)
+       * - ''     -> canvas_proxy (Tanpa API Key untuk Canvas Preview)
+       */
+      function detectProvider(rawKey) {
+        const key = (rawKey || "").trim();
+        if (!key) {
+          return {
+            type: "canvas_proxy",
+            key: defaultApiKey,
+            shortLabel: "Canvas Preview",
+            fullLabel: "Mode: Canvas Preview (Tanpa Key)",
+            badgeClass: "bg-slate-800 text-slate-300 border-borderSubtle"
+          };
+        }
+        if (key.startsWith("AQ.")) {
+          return {
+            type: "vertex_express",
+            key,
+            shortLabel: "Vertex AI (AQ...)",
+            fullLabel: "Terdeteksi: Google AI Studio / Vertex Express (AQ...)",
+            badgeClass: "bg-indigo-500/20 text-indigo-300 border-indigo-500/45"
+          };
+        }
+        if (key.startsWith("gsk_")) {
+          return {
+            type: "groq_vision",
+            key,
+            shortLabel: "Groq Vision (gsk_)",
+            fullLabel: "Terdeteksi: Groq Vision API (gsk_...)",
+            badgeClass: "bg-emerald-500/20 text-emerald-300 border-emerald-500/45"
+          };
+        }
+        if (key.startsWith("AIza")) {
+          return {
+            type: "gemini_standard",
+            key,
+            shortLabel: "Gemini API (AIza)",
+            fullLabel: "Terdeteksi: Gemini Standar (AIza...)",
+            badgeClass: "bg-sky-500/20 text-sky-300 border-sky-500/45"
+          };
+        }
+        return {
+          type: "gemini_standard",
+          key,
+          shortLabel: "Custom Key",
+          fullLabel: "Terdeteksi: API Key Kustom (Gemini Endpoint)",
+          badgeClass: "bg-amber-500/20 text-amber-300 border-amber-500/45"
+        };
+      }
+
       const state = {
-        chapters: [], // [{ id, title, pages: [PageObj] }]
+        chapters: [],
         activeChapterIndex: 0,
         activePageIndex: 0,
         continuousRead: true,
-        readerMode: "webtoon", // 'webtoon' | 'single'
+        readerMode: "webtoon",
         singlePageIndex: 0,
         singleDividerScreen: false,
         showRaw: false,
@@ -663,7 +729,7 @@
         customApiKey: safeStorageGet(STORAGE_API_KEY, ""),
         isPaused: false,
         activeWorkers: 0,
-        selectedBubble: null, // { cIdx, pIdx, bIdx }
+        selectedBubble: null,
         pendingImages: null,
         promptedApiKeyThisSession: false
       };
@@ -671,17 +737,16 @@
       let scrollSpyObserver = null;
       let isAutoScrolling = false;
 
-      function getEffectiveApiKey() {
-        return (state.customApiKey && state.customApiKey.trim()) ? state.customApiKey.trim() : defaultApiKey;
-      }
-
       function updateHostingAndApiKeyStatus() {
-        const effectiveKey = getEffectiveApiKey();
+        const provider = detectProvider(state.customApiKey);
         const inCanvas = isCanvasHost();
         const banner = document.getElementById("selfHostBanner");
         const dot = document.getElementById("apiKeyStatusDot");
+        const headerBadge = document.getElementById("activeProviderBadge");
 
-        if (!inCanvas && !effectiveKey) {
+        headerBadge.textContent = provider.shortLabel;
+
+        if (!inCanvas && provider.type === "canvas_proxy") {
           banner.classList.remove("hidden");
           dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
         } else {
@@ -913,13 +978,11 @@
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, 800, 1150);
 
-          // Bingkai panel komik
           ctx.strokeStyle = "#0f172a";
           ctx.lineWidth = 8;
           ctx.strokeRect(36, 40, 728, 500);
           ctx.strokeRect(36, 580, 728, 520);
 
-          // Ilustrasi latar di dalam panel untuk membuktikan gambar tidak tertutup
           ctx.fillStyle = palette.accent;
           ctx.beginPath();
           ctx.arc(240, 340, 110, 0, Math.PI * 2);
@@ -938,7 +1001,6 @@
           ctx.font = "bold 18px sans-serif";
           ctx.fillText(`${titleText} — ${subtitleText}`, 54, 74);
 
-          // Balon kata asli dengan ekor dan outline hitam tebal
           bubblesSpec.forEach((b) => {
             ctx.fillStyle = b.bg || "#ffffff";
             ctx.strokeStyle = "#111827";
@@ -949,7 +1011,6 @@
             ctx.fill();
             ctx.stroke();
 
-            // Ekor balon kecil
             ctx.beginPath();
             ctx.moveTo(b.cx - 20, b.cy + b.ry - 4);
             ctx.lineTo(b.cx - 45, b.cy + b.ry + 36);
@@ -958,7 +1019,6 @@
             ctx.fill();
             ctx.stroke();
 
-            // Tutupi garis sambung ekor
             ctx.fillStyle = b.bg || "#ffffff";
             ctx.beginPath();
             ctx.ellipse(b.cx, b.cy, b.rx - 3, b.ry - 3, 0, 0, Math.PI * 2);
@@ -1052,7 +1112,7 @@
             blob: item.blob,
             imageUrl: URL.createObjectURL(item.blob),
             imgEl: null,
-            status: "queued", // 'queued' | 'processing' | 'done' | 'error'
+            status: "queued",
             errorMessage: "",
             bubbles: []
           }));
@@ -1083,8 +1143,8 @@
         buildReaderFeed();
         updateQueueProgress();
 
-        // Jika di luar Canvas preview dan API Key belum diisi, langsung arahkan pengguna ke modal API Key
-        if (!isCanvasHost() && !getEffectiveApiKey() && !state.promptedApiKeyThisSession) {
+        const provider = detectProvider(state.customApiKey);
+        if (!isCanvasHost() && provider.type === "canvas_proxy" && !state.promptedApiKeyThisSession) {
           state.promptedApiKeyThisSession = true;
           openApiKeyModal(true);
           return;
@@ -1119,6 +1179,16 @@
             if (activeCh.pages[pIdx].status === "queued") {
               activeCh.pages[pIdx].status = "processing";
               return { cIdx: state.activeChapterIndex, pIdx, chapter: activeCh, page: activeCh.pages[pIdx] };
+            }
+          }
+        }
+        // Prioritaskan chapter berikutnya setelah chapter aktif
+        const nextCh = state.chapters[state.activeChapterIndex + 1];
+        if (nextCh) {
+          for (let pIdx = 0; pIdx < nextCh.pages.length; pIdx++) {
+            if (nextCh.pages[pIdx].status === "queued") {
+              nextCh.pages[pIdx].status = "processing";
+              return { cIdx: state.activeChapterIndex + 1, pIdx, chapter: nextCh, page: nextCh.pages[pIdx] };
             }
           }
         }
@@ -1194,17 +1264,13 @@
         });
       }
 
-      /**
-       * Membagi gambar Webtoon yang sangat panjang (H > W * 2.2) menjadi irisan
-       * dengan overlap 12% agar koordinat AI 0-1000 tetap tajam & presisi.
-       */
       async function translatePageWithSlicer(imgEl, tone) {
         const W = imgEl.naturalWidth;
         const H = imgEl.naturalHeight;
 
         if (H <= W * 2.2) {
           const b64 = sliceRegionToBase64(imgEl, 0, H, 1080);
-          return await fetchGeminiTranslation(b64, tone);
+          return await routeVisionTranslation(b64, tone);
         }
 
         const sliceHeight = Math.round(W * 1.65);
@@ -1218,7 +1284,7 @@
           if (actualSliceH < 80) break;
 
           const b64 = sliceRegionToBase64(imgEl, yStart, actualSliceH, 1080);
-          const sliceBubbles = await fetchGeminiTranslation(b64, tone);
+          const sliceBubbles = await routeVisionTranslation(b64, tone);
 
           for (const b of sliceBubbles) {
             const [sy1, sx1, sy2, sx2] = b.box_2d;
@@ -1229,7 +1295,6 @@
               box_2d: [globalY1, sx1, globalY2, sx2]
             };
 
-            // Hindari duplikasi balon di zona overlap
             const isDup = allBubbles.some(prev => computeIoU(prev.box_2d, candidate.box_2d) > 0.42);
             if (!isDup) {
               allBubbles.push(candidate);
@@ -1267,13 +1332,13 @@
 
       /**
        * ==========================================================================
-       * 7. GEMINI VISION API CALL (TIGHT GLYPH BOUNDING BOX PROMPT)
+       * 7. MULTI-PROVIDER VISION AI ROUTER (AQ. / AIza / gsk_ / Canvas Proxy)
        * ==========================================================================
        */
-      async function fetchGeminiTranslation(base64Jpeg, tone) {
+      function buildScanlationSystemPrompt(tone) {
         const toneGuide = {
           casual: "Gunakan Bahasa Indonesia percakapan komik yang kasual, luwes, ekspresif, dan alami seperti terjemahan tim scanlator manusia (contoh: 'Sialan!', 'Seriusan?!', 'Jangan bercanda!', 'Gila...').",
-          dramatic: "Gunakan Bahasa Indonesia dramatis, emosional, dan tegas sesuai ketegangan adegan aksi/thriller.",
+          comedy: "Gunakan Bahasa Indonesia santai, kocak, dan bergaya bahasa gaul luwes yang pas untuk komik komedi/slice-of-life.",
           murim: "Gunakan diksi persilatan/murim/fantasi kerajaan yang luwes (aku/kau, Tetua, Sekte, Energi Dalam, Yang Mulia, 'Beraninya kau!')."
         };
 
@@ -1281,7 +1346,7 @@
           ? `\nGLOSARIUM WAJIB:\n${state.glossary.trim()}\n`
           : "";
 
-        const systemInstruction = `Kamu adalah ahli OCR Komik (Jepang, Korea, Mandarin, Inggris, dll.) dan Indonesian Scanlator Typesetter profesional.
+        return `Kamu adalah ahli OCR Komik (Jepang, Korea, Mandarin, Inggris, dll.) dan Indonesian Scanlator Typesetter profesional.
 Deteksi semua teks di dalam balon kata, kotak narasi, balon pikiran, dan efek suara (SFX) pada gambar ini, lalu terjemahkan ke Bahasa Indonesia yang natural.
 
 ${toneGuide[tone] || toneGuide.casual}
@@ -1291,9 +1356,135 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
 2. DILARANG KERAS menyertakan garis tepi hitam balon kata (bubble outline), ekor balon, atau gambar komik di luar teks ke dalam "box_2d"!
 3. "text": Terjemahan Bahasa Indonesia yang ringkas, natural seperti manusia, dan proporsional agar pas di dalam ruang balon asli.
 4. "orig_lines": Jumlah baris teks aslinya (bilangan bulat minimal 1) untuk menyamakan tinggi huruf asli.
-5. "style": Pilih salah satu dari "comic" | "shout" | "narration" | "hand".
+5. "style": Pilih salah satu dari "comic" | "shout" | "narration" | "handwriting" | "sfx".
 6. "is_sfx": true jika teks adalah efek suara/onomatope di atas ilustrasi tanpa balon kata, false jika teks di dalam balon/kotak dialog.`;
+      }
 
+      function normalizeAiBubbleList(rawList) {
+        if (!Array.isArray(rawList)) return [];
+        return rawList
+          .filter(item => Array.isArray(item.box_2d) && item.box_2d.length === 4 && item.text)
+          .map(item => ({
+            box_2d: item.box_2d.map(Number),
+            text: String(item.text).trim(),
+            orig_lines: Math.max(1, Math.round(Number(item.orig_lines) || 1)),
+            style: item.style || (item.is_sfx ? "sfx" : "comic"),
+            is_sfx: Boolean(item.is_sfx) || item.style === "sfx",
+            userScale: 1.0,
+            customColor: null
+          }));
+      }
+
+      function extractJsonFromText(text) {
+        const cleaned = text.replace(/```json/gi, "").replace(/```/g, "").trim();
+        const parsed = JSON.parse(cleaned);
+        if (Array.isArray(parsed)) return parsed;
+        if (parsed && Array.isArray(parsed.bubbles)) return parsed.bubbles;
+        if (parsed && Array.isArray(parsed.items)) return parsed.items;
+        if (parsed && Array.isArray(parsed.translations)) return parsed.translations;
+        return [];
+      }
+
+      async function routeVisionTranslation(base64Jpeg, tone) {
+        const provider = detectProvider(state.customApiKey);
+        const systemPrompt = buildScanlationSystemPrompt(tone);
+
+        if (provider.type === "vertex_express") {
+          return await callVertexExpressVision(provider.key, base64Jpeg, systemPrompt);
+        }
+        if (provider.type === "groq_vision") {
+          return await callGroqVision(provider.key, base64Jpeg, systemPrompt);
+        }
+        return await callGeminiStandardVision(provider.key, base64Jpeg, systemPrompt, provider.type === "canvas_proxy");
+      }
+
+      // A. Vertex AI Express (Kunci AQ. dari Google AI Studio)
+      async function callVertexExpressVision(apiKey, base64Jpeg, systemPrompt) {
+        const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+        let lastErr = null;
+
+        for (const model of models) {
+          const url = `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const payload = {
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { text: "Deteksi area huruf teks asli (tanpa garis tepi balon) dan terjemahkan ke Bahasa Indonesia yang natural." },
+                  { inlineData: { mimeType: "image/jpeg", data: base64Jpeg } }
+                ]
+              }
+            ],
+            systemInstruction: {
+              role: "user",
+              parts: [{ text: systemPrompt }]
+            },
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    box_2d: { type: "ARRAY", items: { type: "NUMBER" } },
+                    text: { type: "STRING" },
+                    orig_lines: { type: "NUMBER" },
+                    style: { type: "STRING" },
+                    is_sfx: { type: "BOOLEAN" }
+                  },
+                  required: ["box_2d", "text", "orig_lines", "style", "is_sfx"]
+                }
+              }
+            }
+          };
+
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+              });
+
+              if (!res.ok) {
+                let detail = `HTTP ${res.status}`;
+                try {
+                  const errJson = await res.json();
+                  if (errJson?.error?.message) detail = errJson.error.message;
+                } catch (_) {}
+
+                if (res.status === 404 || /not found|not supported/i.test(detail)) {
+                  lastErr = new Error(detail);
+                  break; // Coba model fallback berikutnya
+                }
+                if (res.status === 400 || res.status === 401 || res.status === 403) {
+                  const authErr = new Error(`Kunci AQ. ditolak (${detail}). Periksa di menu 🔑 API Key.`);
+                  authErr.isAuthError = true;
+                  throw authErr;
+                }
+                if (res.status === 429) {
+                  throw new Error("Kuota permintaan penuh sementara (429). Coba lagi sebentar.");
+                }
+                throw new Error(detail);
+              }
+
+              const data = await res.json();
+              const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (!rawText) return [];
+              return normalizeAiBubbleList(extractJsonFromText(rawText));
+            } catch (err) {
+              if (err.isAuthError) throw err;
+              lastErr = err;
+              if (attempt === 0) await new Promise(r => setTimeout(r, 800));
+            }
+          }
+        }
+        throw lastErr || new Error("Gagal menghubungi endpoint Vertex AI Express.");
+      }
+
+      // B. Gemini Developer API Standar (Kunci AIza... atau Proxy Canvas Preview)
+      async function callGeminiStandardVision(apiKey, base64Jpeg, systemPrompt, isProxyMode) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey || "")}`;
         const payload = {
           contents: [
             {
@@ -1304,7 +1495,7 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
               ]
             }
           ],
-          systemInstruction: { parts: [{ text: systemInstruction }] },
+          systemInstruction: { parts: [{ text: systemPrompt }] },
           generationConfig: {
             responseMimeType: "application/json",
             responseSchema: {
@@ -1315,7 +1506,7 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
                   box_2d: { type: "ARRAY", items: { type: "NUMBER" } },
                   text: { type: "STRING" },
                   orig_lines: { type: "NUMBER" },
-                  style: { type: "STRING", enum: ["comic", "shout", "narration", "hand"] },
+                  style: { type: "STRING" },
                   is_sfx: { type: "BOOLEAN" }
                 },
                 required: ["box_2d", "text", "orig_lines", "style", "is_sfx"]
@@ -1323,9 +1514,6 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
             }
           }
         };
-
-        const apiKey = getEffectiveApiKey();
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
@@ -1342,8 +1530,11 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
                 if (errJson?.error?.message) detail = errJson.error.message;
               } catch (_) {}
 
-              if (res.status === 400 || res.status === 403) {
-                const authErr = new Error("API Key Gemini belum diatur atau tidak valid. Klik tombol '🔑 API Key' di atas.");
+              if (res.status === 400 || res.status === 401 || res.status === 403) {
+                const msg = isProxyMode
+                  ? "API Key belum diisi untuk GitHub Pages. Klik tombol '🔑 API Key' di atas untuk memasang kunci."
+                  : `API Key tidak valid (${detail}). Periksa di menu '🔑 API Key'.`;
+                const authErr = new Error(msg);
                 authErr.isAuthError = true;
                 throw authErr;
               }
@@ -1354,28 +1545,86 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
             }
 
             const data = await res.json();
-            const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (!rawJson) return [];
-            const list = JSON.parse(rawJson);
-            if (!Array.isArray(list)) return [];
-
-            return list
-              .filter(item => Array.isArray(item.box_2d) && item.box_2d.length === 4 && item.text)
-              .map(item => ({
-                box_2d: item.box_2d,
-                text: item.text.trim(),
-                orig_lines: Math.max(1, Math.round(item.orig_lines || 1)),
-                style: item.style || "comic",
-                is_sfx: Boolean(item.is_sfx),
-                userScale: 1.0,
-                customColor: null
-              }));
+            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) return [];
+            return normalizeAiBubbleList(extractJsonFromText(rawText));
           } catch (err) {
             if (err.isAuthError || attempt === 2) throw err;
             await new Promise(r => setTimeout(r, 900 * Math.pow(2, attempt)));
           }
         }
         return [];
+      }
+
+      // C. Groq Vision API (Kunci gsk_...)
+      async function callGroqVision(apiKey, base64Jpeg, systemPrompt) {
+        const models = ["meta-llama/llama-4-scout-17b-16e-instruct", "llama-3.2-90b-vision-preview"];
+        const url = "https://api.groq.com/openai/v1/chat/completions";
+        const jsonFormatInstruction = `${systemPrompt}\n\nFORMAT OUTPUT WAJIB JSON OBJECT:\nKembalikan objek JSON dengan satu properti "bubbles" berupa array, contoh:\n{"bubbles":[{"box_2d":[ymin,xmin,ymax,xmax],"text":"Terjemahan","orig_lines":1,"style":"comic","is_sfx":false}]}`;
+
+        let lastErr = null;
+        for (const model of models) {
+          const payload = {
+            model,
+            temperature: 0.2,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: jsonFormatInstruction },
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: "Deteksi area huruf teks asli (tanpa garis tepi balon) dan terjemahkan ke Bahasa Indonesia yang natural dalam format JSON." },
+                  { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64Jpeg}` } }
+                ]
+              }
+            ]
+          };
+
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const res = await fetch(url, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "Authorization": `Bearer ${apiKey}`
+                },
+                body: JSON.stringify(payload)
+              });
+
+              if (!res.ok) {
+                let detail = `HTTP ${res.status}`;
+                try {
+                  const errJson = await res.json();
+                  if (errJson?.error?.message) detail = errJson.error.message;
+                } catch (_) {}
+
+                if (res.status === 404 || /model_not_found|does not exist/i.test(detail)) {
+                  lastErr = new Error(detail);
+                  break;
+                }
+                if (res.status === 401 || res.status === 403) {
+                  const authErr = new Error(`Groq API Key tidak valid (${detail}). Periksa di menu 🔑 API Key.`);
+                  authErr.isAuthError = true;
+                  throw authErr;
+                }
+                if (res.status === 429) {
+                  throw new Error("Kuota Groq per menit penuh (429). Coba lagi sebentar.");
+                }
+                throw new Error(detail);
+              }
+
+              const data = await res.json();
+              const content = data?.choices?.[0]?.message?.content;
+              if (!content) return [];
+              return normalizeAiBubbleList(extractJsonFromText(content));
+            } catch (err) {
+              if (err.isAuthError) throw err;
+              lastErr = err;
+              if (attempt === 0) await new Promise(r => setTimeout(r, 800));
+            }
+          }
+        }
+        throw lastErr || new Error("Gagal menghubungi Groq Vision API.");
       }
 
       /**
@@ -1391,15 +1640,6 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         return Math.sqrt(dr * dr + dg * dg + db * db);
       }
 
-      /**
-       * Menganalisis area box_2d secara piksel demi piksel:
-       * 1. Menemukan warna latar interior balon sebenarnya (bgColor) via histogram kuantisasi.
-       * 2. Memindai piksel tinta huruf yang berbeda dari bgColor (jarak warna > 45)
-       *    dan memperkecil kotak hapus tepat ke batas piksel huruf (inkBox + margin 2-3px)
-       *    tanpa menyentuh garis tepi hitam balon kata.
-       * 3. Menghapus hanya piksel huruf di dalam inkBox (atau interpolasi piksel sekitar untuk SFX).
-       * 4. Menghitung ruang aman interior balon (safeRect) agar teks tidak menabrak garis balon asli.
-       */
       function inpaintGlyphsAndMeasureSafeRect(ctx, W, H, bubble) {
         const [ymin, xmin, ymax, xmax] = bubble.box_2d;
         const x0 = Math.max(0, Math.floor((xmin / 1000) * W));
@@ -1412,6 +1652,7 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         if (bw < 6 || bh < 6) {
           return {
             bgRgb: [255, 255, 255],
+            inkRgb: null,
             inkBox: { x: x0, y: y0, w: Math.max(6, bw), h: Math.max(6, bh) },
             safeRect: { x: x0, y: y0, w: Math.max(6, bw), h: Math.max(6, bh) }
           };
@@ -1420,7 +1661,7 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         const imgData = ctx.getImageData(x0, y0, bw, bh);
         const data = imgData.data;
 
-        // 1. Histogram warna terkuantisasi (step 16) untuk menemukan warna latar balon dominan
+        // 1. Histogram warna terkuantisasi (step 16) untuk menemukan warna latar interior balon sebenarnya
         const hist = new Map();
         for (let py = 0; py < bh; py++) {
           for (let px = 0; px < bw; px++) {
@@ -1437,7 +1678,7 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
             entry.count++;
             entry.rSum += r;
             entry.gSum += g;
-            entry.bSum += g ? b : b;
+            entry.bSum += b;
           }
         }
 
@@ -1449,11 +1690,11 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         const bgG = Math.round(dominant.gSum / Math.max(1, dominant.count));
         const bgB = Math.round(dominant.bSum / Math.max(1, dominant.count));
 
-        // 2. Pindai piksel tinta huruf (jarak warna > 45 dari bgColor), abaikan bingkai tepi luar 2px
-        //    jika bingkai luar ternyata merupakan garis tepi hitam balon kata yang ikut terpotong.
+        // 2. Pindai piksel tinta huruf asli & ambil sampel warna tinta aslinya
         const INK_THRESHOLD = 45;
         let minIx = bw, minIy = bh, maxIx = -1, maxIy = -1;
         const inkMask = new Uint8Array(bw * bh);
+        let inkR = 0, inkG = 0, inkB = 0, inkCount = 0;
 
         const edgeMarginX = bw > 24 ? 2 : 0;
         const edgeMarginY = bh > 24 ? 2 : 0;
@@ -1469,11 +1710,20 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
               if (py < minIy) minIy = py;
               if (px > maxIx) maxIx = px;
               if (py > maxIy) maxIy = py;
+              if (dist > 75) {
+                inkR += data[idx];
+                inkG += data[idx + 1];
+                inkB += data[idx + 2];
+                inkCount++;
+              }
             }
           }
         }
 
-        // Jika tidak ada piksel tinta terdeteksi (misal balon sangat lembut), gunakan 85% bagian tengah box_2d
+        const sampledInkHex = inkCount > 6
+          ? `#${[inkR, inkG, inkB].map(v => Math.round(v / inkCount).toString(16).padStart(2, "0")).join("")}`
+          : null;
+
         if (maxIx < minIx || maxIy < minIy) {
           minIx = Math.floor(bw * 0.08);
           maxIx = Math.ceil(bw * 0.92);
@@ -1481,7 +1731,6 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
           maxIy = Math.ceil(bh * 0.92);
         }
 
-        // Shrink-wrap tepat ke batas huruf + margin 2-3px (tidak melebar keluar ke garis tepi balon)
         const pad = 3;
         const cleanX0 = Math.max(0, minIx - pad);
         const cleanY0 = Math.max(0, minIy - pad);
@@ -1490,7 +1739,6 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
 
         // 3. Hapus HANYA piksel huruf/tinta di dalam inkBox (Selective Glyph-Only Inpainting)
         if (bubble.is_sfx) {
-          // Untuk SFX di atas artwork: perlebar mask 2px dan isi dari piksel non-tinta tetangga (diffusion)
           const dilated = new Uint8Array(bw * bh);
           for (let py = cleanY0; py <= cleanY1; py++) {
             for (let px = cleanX0; px <= cleanX1; px++) {
@@ -1543,8 +1791,6 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
             if (remaining === 0) break;
           }
         } else {
-          // Untuk dialog di dalam balon kata: ganti piksel tinta & halo anti-alias 2px dengan bgColor murni
-          // Piksel latar yang sudah bersih dan garis tepi balon di luar inkBox tetap 100% utuh!
           for (let py = cleanY0; py <= cleanY1; py++) {
             for (let px = cleanX0; px <= cleanX1; px++) {
               const pIdx = py * bw + px;
@@ -1580,13 +1826,14 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
           h: Math.max(8, cleanY1 - cleanY0 + 1)
         };
 
-        // 4. Hitung safeRect di dalam interior balon asli dengan memindai batas bgColor dari pusat inkBox
+        // 4. Hitung ruang aman interior balon asli (safeRect) tanpa menabrak garis tepi balon
         const centerX = Math.round(globalInkBox.x + globalInkBox.w / 2);
         const centerY = Math.round(globalInkBox.y + globalInkBox.h / 2);
 
         if (bubble.is_sfx) {
           return {
             bgRgb: [bgR, bgG, bgB],
+            inkHex: sampledInkHex,
             inkBox: globalInkBox,
             safeRect: globalInkBox
           };
@@ -1621,7 +1868,6 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         let bottomWall = globalInkBox.y + globalInkBox.h;
         while (bottomWall < sy1 - 1 && isInteriorPixel(centerX, bottomWall + 1)) bottomWall++;
 
-        // Sisakan margin dalam 5px agar huruf terjemahan tidak menabrak garis tepi hitam balon
         const innerMargin = 5;
         const safeX = Math.max(globalInkBox.x - scanPad * 0.5, leftWall + innerMargin);
         const safeRight = Math.min(globalInkBox.x + globalInkBox.w + scanPad * 0.5, rightWall - innerMargin);
@@ -1637,6 +1883,7 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
 
         return {
           bgRgb: [bgR, bgG, bgB],
+          inkHex: sampledInkHex,
           inkBox: globalInkBox,
           safeRect
         };
@@ -1646,7 +1893,9 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         switch (style) {
           case "shout": return '"Bangers", "Comic Neue", cursive';
           case "narration": return '"Plus Jakarta Sans", sans-serif';
+          case "handwriting":
           case "hand": return '"Patrick Hand", "Comic Neue", cursive';
+          case "sfx": return '"Anton", "Bangers", sans-serif';
           default: return '"Comic Neue", "Plus Jakarta Sans", cursive';
         }
       }
@@ -1688,10 +1937,8 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         if (state.showRaw || !page.bubbles || page.bubbles.length === 0) return;
 
         for (const b of page.bubbles) {
-          // 1. Hapus HANYA piksel huruf lama & ukur ruang aman interior balon asli (TANPA menggambar balon baru!)
-          const { bgRgb, inkBox, safeRect } = inpaintGlyphsAndMeasureSafeRect(ctx, W, H, b);
+          const { bgRgb, inkHex, inkBox, safeRect } = inpaintGlyphsAndMeasureSafeRect(ctx, W, H, b);
 
-          // 2. Hitung ukuran font langsung dari tinggi baris huruf asli: (inkBox.height / orig_lines) * 0.9
           const origLines = Math.max(1, b.orig_lines || 1);
           const userScale = b.userScale || 1.0;
           let fontSize = Math.round((inkBox.h / origLines) * 0.9 * userScale);
@@ -1699,7 +1946,7 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
           fontSize = Math.max(minReadable, fontSize);
 
           const fontFamily = getFontFamily(b.style);
-          const isUpper = b.style === "comic" || b.style === "shout" || b.is_sfx;
+          const isUpper = b.style === "comic" || b.style === "shout" || b.style === "sfx" || b.is_sfx;
           const textToDraw = isUpper ? b.text.toUpperCase() : b.text;
 
           const maxTextW = Math.max(16, safeRect.w * 0.96);
@@ -1707,7 +1954,6 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
           let lines = [];
           let lineH = fontSize * 1.14;
 
-          // Perkecil font HANYA jika teks terjemahan membungkus melebihi tinggi/lebar ruang dalam balon asli
           while (fontSize >= 10) {
             ctx.font = `700 ${fontSize}px ${fontFamily}`;
             lines = wrapWordsSmart(ctx, textToDraw, maxTextW);
@@ -1718,12 +1964,10 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
             fontSize -= 1;
           }
 
-          // 3. Tentukan warna tinta kontras otomatis berdasarkan kecerahan latar dalam balon asli
           const luminance = 0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2];
-          const autoInkColor = luminance < 130 ? "#f8fafc" : "#111827";
+          const autoInkColor = inkHex || (luminance < 130 ? "#f8fafc" : "#111827");
           const fillColor = b.customColor || autoInkColor;
 
-          // 4. Cetak teks terjemahan tepat di pusat safeRect di dalam balon asli
           ctx.save();
           ctx.font = `700 ${fontSize}px ${fontFamily}`;
           ctx.textAlign = "center";
@@ -1733,7 +1977,7 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
           const totalTextH = lines.length * lineH;
           const startY = safeRect.y + safeRect.h / 2 - totalTextH / 2 + lineH / 2;
 
-          if (b.is_sfx || b.style === "shout") {
+          if (b.is_sfx || b.style === "shout" || b.style === "sfx") {
             ctx.strokeStyle = luminance < 130 ? "#0f172a" : "#ffffff";
             ctx.lineWidth = Math.max(2.5, Math.round(fontSize * 0.16));
             ctx.lineJoin = "round";
@@ -2195,19 +2439,95 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
 
       /**
        * ==========================================================================
-       * 10. FLOATING BUBBLE EDITOR & MODAL API KEY
+       * 10. MODAL API KEY PINTAR, LIVE BADGE DETECTOR, & TESTER 1-KLIK
        * ==========================================================================
        */
+      function refreshDetectedKeyBadge(rawVal) {
+        const info = detectProvider(rawVal);
+        const badge = document.getElementById("detectedKeyBadge");
+        badge.textContent = info.fullLabel;
+        badge.className = `px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${info.badgeClass}`;
+      }
+
       function openApiKeyModal(fromAutoDetect = false) {
-        document.getElementById("inputApiKey").value = state.customApiKey;
+        const input = document.getElementById("inputApiKey");
+        input.value = state.customApiKey;
+        refreshDetectedKeyBadge(state.customApiKey);
+        document.getElementById("testKeyResultBox").classList.add("hidden");
+
         const note = document.getElementById("settingsContextNote");
         if (fromAutoDetect && !isCanvasHost()) {
-          note.innerHTML = `<strong>Dibutuhkan API Key untuk GitHub Pages / Hosting Mandiri:</strong> Dapatkan kunci gratis di Google AI Studio, tempelkan di bawah, lalu klik <em>Simpan & Lanjutkan Terjemahan</em>.`;
+          note.innerHTML = `<strong>Dibutuhkan API Key untuk GitHub Pages:</strong> Anda bisa langsung menempelkan kunci <code class="text-indigo-200">AQ...</code> dari Google AI Studio, atau membuat kunci <code class="text-emerald-300">gsk_...</code> di Groq dalam 2 klik.`;
         } else {
-          note.innerHTML = `Jika kode ini di-deploy ke <strong>GitHub Pages</strong> atau dibuka mandiri di luar Canvas preview, tempelkan <strong>Gemini API Key</strong> Anda agar penerjemahan aktif.`;
+          note.innerHTML = `Mendukung otomatis <strong>Google AI Studio (<code class="text-indigo-200">AQ...</code>)</strong>, <strong>Gemini Standar (<code class="text-indigo-200">AIza...</code>)</strong>, maupun <strong>Groq Vision (<code class="text-emerald-300">gsk_...</code>)</strong> untuk GitHub Pages.`;
         }
         document.getElementById("modalSettings").classList.remove("hidden");
       }
+
+      document.getElementById("inputApiKey").addEventListener("input", (e) => {
+        refreshDetectedKeyBadge(e.target.value);
+      });
+
+      document.getElementById("btnTestApiKey").addEventListener("click", async () => {
+        const rawVal = document.getElementById("inputApiKey").value.trim();
+        const provider = detectProvider(rawVal);
+        const box = document.getElementById("testKeyResultBox");
+        const btn = document.getElementById("btnTestApiKey");
+
+        box.classList.remove("hidden");
+        box.className = "p-3 rounded-xl border border-indigo-500/40 bg-indigo-500/10 text-indigo-200 text-xs";
+        box.textContent = `⏳ Menguji koneksi ke ${provider.shortLabel}...`;
+        btn.disabled = true;
+
+        try {
+          if (provider.type === "vertex_express") {
+            const url = `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(provider.key)}`;
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ role: "user", parts: [{ text: "Balas satu kata: OK" }] }]
+              })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+          } else if (provider.type === "groq_vision") {
+            const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${provider.key}`
+              },
+              body: JSON.stringify({
+                model: "meta-llama/llama-4-scout-17b-16e-instruct",
+                max_tokens: 10,
+                messages: [{ role: "user", content: "Balas satu kata: OK" }]
+              })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+          } else {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(provider.key || "")}`;
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ role: "user", parts: [{ text: "Balas satu kata: OK" }] }]
+              })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+          }
+
+          box.className = "p-3 rounded-xl border border-emerald-500/45 bg-emerald-500/15 text-emerald-200 text-xs font-bold";
+          box.textContent = `✅ Berhasil! ${provider.shortLabel} terhubung dan siap menerjemahkan komik.`;
+        } catch (err) {
+          box.className = "p-3 rounded-xl border border-rose-500/45 bg-rose-500/15 text-rose-200 text-xs";
+          box.textContent = `❌ Gagal terhubung: ${err.message}`;
+        } finally {
+          btn.disabled = false;
+        }
+      });
 
       function openBubbleEditor(cIdx, pIdx, bIdx) {
         if (!state.editBubblesMode) return;
@@ -2338,6 +2658,7 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         state.customApiKey = "";
         document.getElementById("inputApiKey").value = "";
         safeStorageSet(STORAGE_API_KEY, "");
+        refreshDetectedKeyBadge("");
         updateHostingAndApiKeyStatus();
         showToast("API Key dihapus dari penyimpanan lokal.", "info");
       });
@@ -2348,7 +2669,6 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         document.getElementById("modalSettings").classList.add("hidden");
         updateHostingAndApiKeyStatus();
 
-        // Ulangi otomatis halaman yang sebelumnya gagal karena API key belum diatur
         let requeued = 0;
         state.chapters.forEach((ch, cIdx) => {
           ch.pages.forEach((p, pIdx) => {
@@ -2366,17 +2686,18 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         renderSidebar();
         updateQueueProgress();
 
+        const provider = detectProvider(state.customApiKey);
         if (requeued > 0 || state.chapters.some(ch => ch.pages.some(p => p.status === "queued"))) {
-          showToast("API Key disimpan! Melanjutkan penerjemahan...", "success");
+          showToast(`Tersimpan (${provider.shortLabel})! Melanjutkan terjemahan...`, "success");
           startParallelWorkers();
         } else {
-          showToast("API Key disimpan.", "success");
+          showToast(`API Key disimpan (${provider.shortLabel}).`, "success");
         }
       });
 
       const toneDescriptions = {
         casual: "Bahasa Indonesia luwes, ekspresif, & terasa seperti terjemahan manusia.",
-        dramatic: "Nada bicara emosional & dramatis untuk adegan penuh ketegangan.",
+        comedy: "Gaya bahasa gaul luwes & ekspresif untuk komik komedi atau santai.",
         murim: "Diksi persilatan & kerajaan yang elegan (aku/kau, Tetua, Sekte, Yang Mulia)."
       };
       document.getElementById("toneSelect").addEventListener("change", (e) => {
@@ -2580,7 +2901,6 @@ ATURAN KETAT BOUNDING BOX (SANGAT PENTING):
         if (e.key.toLowerCase() === "r") toggleRawView(false);
       });
 
-      // Jalankan deteksi lingkungan hosting saat halaman dimuat
       updateHostingAndApiKeyStatus();
     })();
   </script>
