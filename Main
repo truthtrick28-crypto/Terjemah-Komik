@@ -1,0 +1,2190 @@
+```html
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>KomikScan Pro — Penerjemah & Pembaca Komik Sambung Otomatis</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- JSZip untuk ekstrak & simpan arsip .ZIP / .CBZ multi-chapter -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <!-- Google Fonts Khusus Komik & Scanlation Profesional -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Comic+Neue:ital,wght@0,700;1,700&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            comic: ['"Comic Neue"', 'cursive'],
+            hand: ['"Patrick Hand"', 'cursive'],
+            shout: ['"Bangers"', 'cursive'],
+            sfx: ['"Anton"', 'sans-serif'],
+          },
+          colors: {
+            bgBase: '#0b0d12',
+            bgBar: '#141821',
+            bgCard: '#1a202c',
+            borderSubtle: '#273043',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #0b0d12;
+      color: #f1f5f9;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Scrollbar halus */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0d12; }
+    ::-webkit-scrollbar-thumb { background: #273043; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #6366f1; }
+
+    /* Pastikan input file tersembunyi secara aksesibel tanpa memblokir label */
+    .sr-file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Stage Halaman Komik */
+    .page-stage {
+      position: relative;
+      width: 100%;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Mode Baca Bersih (Default): Kotak batas balon disembunyikan total */
+    .hitbox-layer {
+      display: none;
+    }
+    body.edit-bubbles-on .hitbox-layer {
+      display: block;
+    }
+
+    /* Kotak Balon hanya muncul saat Edit Balon: ON */
+    .bubble-box {
+      position: absolute;
+      border: 2px dashed rgba(99, 102, 241, 0.85);
+      background: rgba(99, 102, 241, 0.12);
+      border-radius: 10px;
+      cursor: grab;
+      touch-action: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .bubble-box:hover {
+      border-color: #818cf8;
+      background: rgba(99, 102, 241, 0.22);
+    }
+    .bubble-box.active-bubble {
+      border: 2.5px solid #f59e0b;
+      background: rgba(245, 158, 11, 0.2);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+      cursor: grabbing;
+    }
+
+    /* Mode Tambah Balon Manual */
+    body.add-bubble-cursor .page-stage {
+      cursor: crosshair;
+    }
+
+    /* Immersive Toggle: Sembunyikan HUD saat layar diketuk */
+    .hud-chrome {
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    body.hud-hidden .top-hud {
+      transform: translateY(-105%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.hud-hidden .bottom-hud {
+      transform: translateY(105%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    @keyframes bounceSoft {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(4px); }
+    }
+    .animate-bounce-soft {
+      animation: bounceSoft 1.6s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="flex flex-col">
+
+  <!-- TOAST NOTIFICATION (NON-BLOCKING) -->
+  <div id="toastStack" class="fixed bottom-5 right-4 z-[80] flex flex-col gap-2 pointer-events-none max-w-[90vw] sm:max-w-sm"></div>
+
+  <!-- HIDDEN FILE INPUTS (TERHUBUNG LANGSUNG KE <label for="...">) -->
+  <!-- 1. Tanpa atribut accept agar Android membuka File Manager sistem penuh (ZIP, CBZ, JPG, PNG, WEBP) -->
+  <input id="inputFiles" type="file" multiple class="sr-file-input" />
+  <!-- 2. Galeri Foto HP -->
+  <input id="inputGallery" type="file" multiple accept="image/*" class="sr-file-input" />
+  <!-- 3. Folder Chapter (Desktop & Mobile fallback) -->
+  <input id="inputFolder" type="file" webkitdirectory directory multiple class="sr-file-input" />
+
+  <!-- TOP HEADER BAR -->
+  <header class="top-hud hud-chrome sticky top-0 z-40 bg-bgBar/95 backdrop-blur-md border-b border-borderSubtle px-3 sm:px-5 py-2.5">
+    <div class="max-w-[1500px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- Kiri: Sidebar Button & Brand -->
+      <div class="flex items-center gap-2.5">
+        <button id="btnToggleSidebar" type="button" class="min-w-[44px] min-h-[44px] rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle flex items-center justify-center text-slate-200 lg:hidden" aria-label="Daftar Chapter">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-white">KomikScan Pro</h1>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Baca Sambung</span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Penerjemah & Pembaca Webtoon Multi-Chapter • Font Presisi Asli</p>
+        </div>
+      </div>
+
+      <!-- Tengah: Progress Antrean Paralel 3x -->
+      <div id="queueHudBox" class="hidden flex-1 max-w-md bg-bgCard border border-borderSubtle rounded-xl px-3 py-1.5 flex items-center justify-between gap-2.5">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <span id="queueLabel" class="text-[11px] sm:text-xs font-bold text-slate-100 truncate">Menyiapkan...</span>
+            <span class="text-[10px] font-mono text-indigo-300 shrink-0">3x Paralel</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
+            <div id="queueProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+        <button id="btnPauseResume" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 shrink-0">
+          Jeda
+        </button>
+      </div>
+
+      <!-- Kanan: Glosarium, Pengaturan, & + Tambah Chapter -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="btnOpenGlossary" type="button" class="min-h-[44px] px-3 rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-slate-200 text-xs font-bold flex items-center gap-1.5">
+          <span>📖</span>
+          <span class="hidden md:inline">Glosarium</span>
+        </button>
+
+        <button id="btnOpenSettings" type="button" class="min-w-[44px] min-h-[44px] rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-slate-200 flex items-center justify-center" title="Pengaturan API Key">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+
+        <button id="btnOpenAddModal" type="button" class="min-h-[44px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-indigo-600/25 flex items-center gap-1.5">
+          <span>➕</span>
+          <span>Tambah Chapter</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- READER SUB-TOOLBAR (MUNCUL SAAT CHAPTER DIMUAT) -->
+  <div id="readerSubBar" class="top-hud hud-chrome hidden sticky top-[61px] z-30 bg-bgBar/95 backdrop-blur-md border-b border-borderSubtle px-3 sm:px-5 py-2">
+    <div class="max-w-[1500px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- Navigasi Chapter & Scroll-Spy Indicator -->
+      <div class="flex items-center gap-1.5 min-w-0">
+        <button id="btnPrevChTop" type="button" class="min-w-[40px] min-h-[40px] rounded-xl bg-bgCard hover:bg-slate-800 disabled:opacity-40 border border-borderSubtle text-slate-200 flex items-center justify-center" title="Chapter Sebelumnya">
+          ◀
+        </button>
+
+        <div class="flex items-center gap-1.5 bg-bgCard border border-borderSubtle rounded-xl px-2.5 py-1.5 max-w-[215px] sm:max-w-[300px]">
+          <select id="hudChapterSelect" class="bg-transparent text-xs font-extrabold text-indigo-300 focus:outline-none truncate max-w-[130px] sm:max-w-[190px] cursor-pointer">
+            <option value="0">Chapter 1</option>
+          </select>
+          <span id="hudPageBadge" class="text-[11px] font-mono text-slate-400 border-l border-borderSubtle pl-2 shrink-0">
+            Hal 1/1
+          </span>
+        </div>
+
+        <button id="btnNextChTop" type="button" class="min-w-[40px] min-h-[40px] rounded-xl bg-bgCard hover:bg-slate-800 disabled:opacity-40 border border-borderSubtle text-slate-200 flex items-center justify-center" title="Chapter Selanjutnya">
+          ▶
+        </button>
+      </div>
+
+      <!-- Kontrol Mode & Fitur Utama -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <!-- Baca Sambung Toggle -->
+        <button id="btnToggleContinuous" type="button" class="min-h-[40px] px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/45 text-xs font-extrabold text-emerald-300">
+          🔗 Baca Sambung: ON
+        </button>
+
+        <!-- Webtoon / Halaman -->
+        <div class="inline-flex rounded-xl bg-bgCard p-0.5 border border-borderSubtle">
+          <button id="btnModeWebtoon" type="button" class="min-h-[36px] px-2.5 rounded-lg text-xs font-bold bg-indigo-600 text-white">Webtoon</button>
+          <button id="btnModeSingle" type="button" class="min-h-[36px] px-2.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white">Halaman</button>
+        </div>
+
+        <!-- Edit Balon Toggle (OFF Default agar bersih) -->
+        <button id="btnToggleEditBalon" type="button" class="min-h-[40px] px-3 rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-xs font-bold text-slate-300">
+          ✏️ Edit Balon: OFF
+        </button>
+
+        <!-- + Balon Manual (Hanya tampil saat Edit Balon: ON) -->
+        <button id="btnAddManualBubble" type="button" class="hidden min-h-[40px] px-3 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/35 border border-indigo-500/50 text-xs font-bold text-indigo-300">
+          + Balon
+        </button>
+
+        <!-- Tahan Lihat Asli (Raw) -->
+        <button id="btnHoldRaw" type="button" class="min-h-[40px] px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 text-xs font-extrabold select-none active:scale-95">
+          👁️ Tahan Lihat Asli
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN CONTAINER -->
+  <div class="flex-1 flex relative max-w-[1500px] w-full mx-auto">
+
+    <!-- SIDEBAR CHAPTER -->
+    <aside id="chapterSidebar" class="fixed lg:sticky top-[61px] left-0 z-30 w-72 sm:w-80 h-[calc(100vh-61px)] bg-bgBar border-r border-borderSubtle flex flex-col transition-transform duration-200 -translate-x-full lg:translate-x-0">
+      <!-- Gaya Bahasa Terjemahan -->
+      <div class="p-3.5 border-b border-borderSubtle">
+        <label for="toneSelect" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
+          Gaya Bahasa Scanlation
+        </label>
+        <select id="toneSelect" class="w-full min-h-[42px] bg-bgCard border border-borderSubtle rounded-xl px-3 text-xs font-bold text-white focus:outline-none focus:border-indigo-500">
+          <option value="casual">Natural Scanlation (Kasual & Hidup)</option>
+          <option value="dramatic">Dramatis / Aksi / Thriller</option>
+          <option value="murim">Murim / Kultivasi / Fantasi Kerajaan</option>
+        </select>
+        <p id="toneHint" class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+          Bahasa Indonesia luwes, ekspresif, & terasa seperti terjemahan manusia.
+        </p>
+      </div>
+
+      <!-- Header List Chapter -->
+      <div class="px-3.5 py-2.5 border-b border-borderSubtle flex items-center justify-between">
+        <span class="text-xs font-extrabold text-slate-200">Daftar Chapter (<span id="sidebarChapterCount">0</span>)</span>
+        <div class="flex items-center gap-2">
+          <button id="btnDownloadZip" type="button" class="hidden text-[11px] font-bold text-indigo-400 hover:text-indigo-300">Simpan ZIP</button>
+          <button id="btnClearAll" type="button" class="hidden text-[11px] font-bold text-rose-400 hover:text-rose-300">Hapus</button>
+        </div>
+      </div>
+
+      <!-- Daftar Chapter -->
+      <div id="chapterListContainer" class="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+        <div class="text-center py-10 px-4">
+          <p class="text-xs text-slate-500">Belum ada chapter yang dimuat.</p>
+          <p class="text-[11px] text-slate-600 mt-1">Pilih file/folder atau klik Coba Demo Komik untuk langsung membaca.</p>
+        </div>
+      </div>
+
+      <!-- Info Singkat -->
+      <div class="p-3 border-t border-borderSubtle bg-bgBase/40 text-[11px] text-slate-400 space-y-1">
+        <div class="font-bold text-emerald-300">🔗 Baca Sambung Otomatis</div>
+        <p class="leading-relaxed">Terus gulir ke bawah untuk pindah chapter otomatis lengkap dengan Pembatas Chapter.</p>
+      </div>
+    </aside>
+
+    <!-- Backdrop Sidebar Mobile (class="hidden" saat tertutup agar tidak pernah memblokir klik!) -->
+    <div id="sidebarBackdrop" class="fixed inset-0 bg-black/65 z-20 hidden lg:hidden"></div>
+
+    <!-- READER VIEWPORT -->
+    <main class="flex-1 flex flex-col min-w-0 bg-bgBase">
+
+      <!-- LAYAR AWAL / LANDING UPLOAD -->
+      <section id="landingSection" class="flex-1 flex items-center justify-center p-4 sm:p-8">
+        <div id="landingDropzone" class="max-w-3xl w-full bg-bgBar border-2 border-dashed border-borderSubtle hover:border-indigo-500/70 rounded-3xl p-6 sm:p-10 shadow-2xl text-center transition">
+          <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+            <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </div>
+
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white mb-2">Terjemahkan Banyak Chapter Sekaligus & Langsung Baca</h2>
+          <p class="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto mb-6 leading-relaxed">
+            Upload folder chapter, banyak file <strong class="text-slate-200">.ZIP / .CBZ</strong>, atau gambar dari galeri. Hasil terjemahan memakai gaya bahasa scanlation natural dengan ukuran & jenis huruf presisi seperti komik aslinya.
+          </p>
+
+          <!-- 3 TOMBOL UPLOAD NATIVE <label for="..."> (100% RESPONSIF DI HP ANDROID & PC) -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-5 text-left">
+            <!-- 1. Pilih File / ZIP -->
+            <label for="inputFiles" class="cursor-pointer min-h-[110px] p-4 rounded-2xl bg-indigo-600/15 hover:bg-indigo-600/25 active:scale-[0.99] border border-indigo-500/45 hover:border-indigo-400 transition flex flex-col justify-between">
+              <div>
+                <div class="text-xl mb-2">🗂️</div>
+                <div class="text-sm font-extrabold text-white">Pilih File / ZIP</div>
+                <p class="text-[11px] text-slate-300 mt-1 leading-relaxed">Pilih banyak file <span class="text-indigo-300 font-bold">.ZIP / .CBZ</span> atau gambar dari File Manager HP & PC.</p>
+              </div>
+              <span class="mt-3 text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Ketuk untuk Memilih →</span>
+            </label>
+
+            <!-- 2. Galeri Foto -->
+            <label for="inputGallery" class="cursor-pointer min-h-[110px] p-4 rounded-2xl bg-bgCard hover:bg-slate-800 active:scale-[0.99] border border-borderSubtle hover:border-emerald-500/60 transition flex flex-col justify-between">
+              <div>
+                <div class="text-xl mb-2">🖼️</div>
+                <div class="text-sm font-extrabold text-white">Galeri Foto</div>
+                <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">Pilih banyak halaman atau screenshot komik langsung dari galeri foto ponsel.</p>
+              </div>
+              <span class="mt-3 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Buka Galeri HP →</span>
+            </label>
+
+            <!-- 3. Folder Chapter -->
+            <label for="inputFolder" class="cursor-pointer min-h-[110px] p-4 rounded-2xl bg-bgCard hover:bg-slate-800 active:scale-[0.99] border border-borderSubtle hover:border-amber-500/60 transition flex flex-col justify-between">
+              <div>
+                <div class="text-xl mb-2">📁</div>
+                <div class="text-sm font-extrabold text-white">Folder Chapter</div>
+                <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">Pilih folder chapter atau folder induk berisi banyak subfolder chapter sekaligus.</p>
+              </div>
+              <span class="mt-3 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Pilih Folder →</span>
+            </label>
+          </div>
+
+          <!-- TOMBOL COBA DEMO KOMIK (1-KLIK TEST INSTAN) -->
+          <div class="pt-4 border-t border-borderSubtle flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p class="text-[11px] text-slate-400 text-left">
+              Ingin langsung melihat cara kerja terjemahan & <strong class="text-emerald-300">Baca Sambung antar-chapter</strong>?
+            </p>
+            <button id="btnLoadDemoComic" type="button" class="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-600/25 shrink-0">
+              ✨ Coba Demo Komik (2 Chapter)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- AREA BACA UTAMA (MUNCUL SAAT CHAPTER DIMUAT) -->
+      <section id="readerSection" class="hidden flex-1 flex flex-col items-center py-3 px-1.5 sm:px-6">
+        <div id="feedContainer" class="w-full max-w-[820px] flex flex-col items-center">
+          <!-- Seluruh Chapter, Pembatas Chapter, & Halaman dirender di sini -->
+        </div>
+
+        <!-- Kontrol Navigasi Mode Per Halaman -->
+        <div id="singleModeNav" class="bottom-hud hud-chrome hidden sticky bottom-5 z-20 mt-4 bg-bgBar/95 backdrop-blur-md border border-borderSubtle rounded-2xl px-4 py-2 shadow-2xl flex items-center gap-4">
+          <button id="btnSinglePrev" type="button" class="min-h-[40px] px-3.5 rounded-xl bg-bgCard hover:bg-slate-800 disabled:opacity-40 text-xs font-extrabold text-white">
+            ← Sebelumnya
+          </button>
+          <span id="singlePageCounter" class="text-xs font-mono font-extrabold text-indigo-300">1 / 1</span>
+          <button id="btnSingleNext" type="button" class="min-h-[40px] px-3.5 rounded-xl bg-bgCard hover:bg-slate-800 disabled:opacity-40 text-xs font-extrabold text-white">
+            Selanjutnya →
+          </button>
+        </div>
+
+        <!-- Footer Navigasi Akhir Seri / Chapter -->
+        <div id="bottomChapterCard" class="w-full max-w-[820px] mt-8 mb-14 p-5 rounded-2xl bg-bgBar border border-borderSubtle flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div>
+            <p id="bottomFooterHint" class="text-xs text-slate-400">Anda telah mencapai akhir chapter.</p>
+            <h4 id="bottomFooterTitle" class="text-sm font-extrabold text-white mt-0.5">Chapter 1</h4>
+          </div>
+          <div class="flex items-center gap-2.5 w-full sm:w-auto">
+            <button id="btnPrevChBottom" type="button" class="flex-1 sm:flex-none min-h-[44px] px-4 rounded-xl bg-bgCard hover:bg-slate-800 disabled:opacity-40 text-xs font-bold text-slate-200">
+              ← Ch Sebelumnya
+            </button>
+            <button id="btnNextChBottom" type="button" class="flex-1 sm:flex-none min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-xs font-bold text-white shadow-lg shadow-indigo-600/25">
+              Ch Selanjutnya →
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- MODAL 1: TAMBAH CHAPTER (class="hidden" saat tertutup) -->
+  <div id="modalAddChapter" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-bgBar border border-borderSubtle rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base sm:text-lg font-extrabold text-white">➕ Tambah Chapter Baru</h3>
+        <button id="btnCloseAddModal" type="button" class="min-w-[40px] min-h-[40px] rounded-xl bg-bgCard hover:bg-slate-800 text-slate-300 flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-400 mb-4 leading-relaxed">
+        Pilih file ZIP, folder chapter, atau gambar dari galeri. Chapter baru akan ditambahkan ke daftar tanpa menghapus chapter yang sudah ada.
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
+        <label for="inputFiles" class="cursor-pointer min-h-[48px] px-3 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 text-center shadow-md">
+          <span>🗂️</span>
+          <span>Pilih File / ZIP</span>
+        </label>
+        <label for="inputGallery" class="cursor-pointer min-h-[48px] px-3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 text-center shadow-md">
+          <span>🖼️</span>
+          <span>Galeri Foto</span>
+        </label>
+        <label for="inputFolder" class="cursor-pointer min-h-[48px] px-3 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 text-center shadow-md">
+          <span>📁</span>
+          <span>Folder Chapter</span>
+        </label>
+      </div>
+
+      <div class="pt-3 border-t border-borderSubtle flex items-center justify-between">
+        <span class="text-[11px] text-slate-400">Atau muat contoh komik bawaan:</span>
+        <button id="btnModalDemo" type="button" class="min-h-[38px] px-3.5 rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-xs font-bold text-emerald-300">
+          ✨ Demo Komik
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: PENAMAAN & PENGELOMPOKAN CHAPTER CEPAT (UNTUK MULTI-GAMBAR DARI HP) -->
+  <div id="modalGroupChapter" class="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-bgBar border border-borderSubtle rounded-3xl max-w-md w-full p-6 shadow-2xl">
+      <h3 class="text-base font-extrabold text-white mb-1">Atur Nama Chapter</h3>
+      <p id="groupModalDesc" class="text-xs text-slate-400 mb-4">Ditemukan 12 gambar komik.</p>
+
+      <div class="space-y-3 mb-5">
+        <div>
+          <label for="inputQuickChapterTitle" class="block text-xs font-bold text-slate-300 mb-1">Judul Chapter</label>
+          <input id="inputQuickChapterTitle" type="text" class="w-full min-h-[44px] bg-bgCard border border-borderSubtle rounded-xl px-3.5 text-sm font-bold text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-bgCard border border-borderSubtle cursor-pointer">
+          <input id="checkSplitEveryN" type="checkbox" class="w-4 h-4 accent-indigo-500" />
+          <span class="text-xs text-slate-300">Pecah otomatis jadi beberapa chapter setiap <input id="inputSplitCount" type="number" value="15" min="2" max="200" class="w-14 bg-bgBase border border-borderSubtle rounded px-1.5 py-0.5 text-center font-bold text-white" /> halaman</span>
+        </label>
+      </div>
+
+      <div class="flex items-center justify-end gap-2">
+        <button id="btnCancelGroup" type="button" class="min-h-[44px] px-4 rounded-xl bg-bgCard hover:bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
+        <button id="btnConfirmGroup" type="button" class="min-h-[44px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-extrabold text-white shadow-lg shadow-indigo-600/25">
+          Mulai Terjemahkan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: GLOSARIUM NAMA & ISTILAH -->
+  <div id="modalGlossary" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-bgBar border border-borderSubtle rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-extrabold text-white">📖 Glosarium Nama & Istilah</h3>
+        <button id="btnCloseGlossary" type="button" class="min-w-[40px] min-h-[40px] rounded-xl bg-bgCard hover:bg-slate-800 text-slate-300 flex items-center justify-center">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-3 leading-relaxed">
+        Tulis padanan nama karakter atau istilah agar konsisten di semua chapter (format: <code class="text-indigo-300">Asli = Terjemahan</code> per baris).
+      </p>
+      <textarea id="textareaGlossary" rows="5" placeholder="Contoh:&#10;Cheonma = Iblis Langit&#10;Hyung = Kakak&#10;Sunbae = Senior" class="w-full bg-bgCard border border-borderSubtle rounded-2xl p-3 text-xs text-white focus:outline-none focus:border-indigo-500 font-mono mb-4"></textarea>
+      <div class="flex justify-end">
+        <button id="btnSaveGlossary" type="button" class="min-h-[44px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-extrabold text-white">
+          Simpan Glosarium
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: PENGATURAN API KEY -->
+  <div id="modalSettings" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-bgBar border border-borderSubtle rounded-3xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-extrabold text-white">Pengaturan Mesin AI</h3>
+        <button id="btnCloseSettings" type="button" class="min-w-[40px] min-h-[40px] rounded-xl bg-bgCard hover:bg-slate-800 text-slate-300 flex items-center justify-center">✕</button>
+      </div>
+      <div class="space-y-4 text-xs">
+        <div>
+          <label for="inputApiKey" class="block font-bold text-slate-300 mb-1">Gemini API Key (Opsional)</label>
+          <input id="inputApiKey" type="password" placeholder="Biarkan kosong jika dijalankan di Canvas" class="w-full min-h-[44px] bg-bgCard border border-borderSubtle rounded-xl px-3 text-xs text-white focus:outline-none focus:border-indigo-500" />
+          <p class="text-[11px] text-slate-400 mt-1">Jika file dibuka mandiri di luar Canvas, tempel API Key Gemini Anda di sini.</p>
+        </div>
+        <button id="btnSaveSettings" type="button" class="w-full min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold">
+          Simpan Pengaturan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING BUBBLE EDITOR (HANYA MUNCUL JIKA EDIT BALON: ON DAN BALON DIKETUK) -->
+  <div id="floatingBubbleEditor" class="fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] sm:w-96 bg-bgBar/95 backdrop-blur-xl border border-borderSubtle rounded-2xl shadow-2xl p-4 hidden">
+    <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-borderSubtle">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+        <h4 class="text-xs font-extrabold uppercase tracking-wider text-white">Edit Balon Terpilih</h4>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btnDeleteBubble" type="button" class="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] font-bold">Hapus</button>
+        <button id="btnCloseEditor" type="button" class="min-w-[34px] min-h-[34px] rounded-lg bg-bgCard hover:bg-slate-800 text-slate-300 flex items-center justify-center">✕</button>
+      </div>
+    </div>
+
+    <div class="space-y-3 text-xs">
+      <div>
+        <label for="editBubbleText" class="block text-[11px] font-bold text-slate-300 mb-1">Teks Terjemahan</label>
+        <textarea id="editBubbleText" rows="2" class="w-full bg-bgCard border border-borderSubtle rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="editBubbleStyle" class="block text-[11px] font-bold text-slate-300 mb-1">Gaya Font</label>
+          <select id="editBubbleStyle" class="w-full min-h-[38px] bg-bgCard border border-borderSubtle rounded-xl px-2.5 text-xs text-white focus:outline-none">
+            <option value="normal">Dialog Komik (Comic Neue)</option>
+            <option value="shout">Teriakan (Bangers)</option>
+            <option value="sfx">Efek Suara / SFX (Anton)</option>
+            <option value="narration">Narasi (Sans Bold)</option>
+            <option value="thought">Pikiran (Patrick Hand)</option>
+          </select>
+        </div>
+        <div>
+          <label for="editBubbleScale" class="block text-[11px] font-bold text-slate-300 mb-1">Ukuran (<span id="editScaleLabel">100%</span>)</label>
+          <input id="editBubbleScale" type="range" min="65" max="175" value="100" class="w-full accent-indigo-500 mt-2 cursor-pointer" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 items-center">
+        <div>
+          <label for="editBubbleColor" class="block text-[10px] font-bold text-slate-400 mb-1">Warna Huruf</label>
+          <input id="editBubbleColor" type="color" class="w-full h-9 rounded-lg bg-bgCard border border-borderSubtle cursor-pointer" />
+        </div>
+        <div class="pt-4">
+          <span class="block text-[10px] font-bold text-slate-400 mb-1">Geser Posisi</span>
+          <div class="grid grid-cols-4 gap-1">
+            <button type="button" onclick="nudgeSelectedBubble(0, -8)" class="py-1.5 rounded bg-bgCard hover:bg-slate-800 font-bold">↑</button>
+            <button type="button" onclick="nudgeSelectedBubble(0, 8)" class="py-1.5 rounded bg-bgCard hover:bg-slate-800 font-bold">↓</button>
+            <button type="button" onclick="nudgeSelectedBubble(-8, 0)" class="py-1.5 rounded bg-bgCard hover:bg-slate-800 font-bold">←</button>
+            <button type="button" onclick="nudgeSelectedBubble(8, 0)" class="py-1.5 rounded bg-bgCard hover:bg-slate-800 font-bold">→</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCRIPT UTAMA -->
+  <script>
+    (function () {
+      "use strict";
+
+      /**
+       * ==========================================================================
+       * 1. STATE APLIKASI & PENYIMPANAN AMAN (TRY...CATCH SANDBOX SAFE)
+       * ==========================================================================
+       */
+      const defaultApiKey = ""; // Otomatis terisi di lingkungan Canvas
+      const GEMINI_MODEL = "gemini-2.5-flash";
+      const MAX_WORKERS = 3;
+
+      function safeStorageGet(key, fallback) {
+        try {
+          return window.localStorage.getItem(key) || fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function safeStorageSet(key, val) {
+        try {
+          window.localStorage.setItem(key, val);
+        } catch (e) {
+          // Abaikan jika sandbox memblokir localStorage
+        }
+      }
+
+      const state = {
+        chapters: [], // [{ id, title, pages: [PageObj] }]
+        activeChapterIndex: 0,
+        activePageIndex: 0,
+        continuousRead: true,
+        readerMode: "webtoon", // 'webtoon' | 'single'
+        singlePageIndex: 0,
+        singleDividerScreen: false,
+        showRaw: false,
+        editBubblesMode: false,
+        addBubbleCursor: false,
+        tone: "casual",
+        glossary: safeStorageGet("komikscan_pro_glossary", ""),
+        customApiKey: safeStorageGet("komikscan_pro_apikey", ""),
+        isPaused: false,
+        activeWorkers: 0,
+        selectedBubble: null, // { cIdx, pIdx, bIdx }
+        pendingImages: null
+      };
+
+      let scrollSpyObserver = null;
+      let isAutoScrolling = false;
+
+      function getEffectiveApiKey() {
+        return (state.customApiKey && state.customApiKey.trim()) ? state.customApiKey.trim() : defaultApiKey;
+      }
+
+      /**
+       * ==========================================================================
+       * 2. TOAST NON-BLOCKING & HELPER NATURAL SORT
+       * ==========================================================================
+       */
+      function showToast(msg, type = "info") {
+        try {
+          const stack = document.getElementById("toastStack");
+          if (!stack) return;
+          const el = document.createElement("div");
+          const palette = {
+            info: "bg-bgBar/95 border-indigo-500/50 text-slate-100",
+            success: "bg-emerald-950/95 border-emerald-500/50 text-emerald-100",
+            warning: "bg-amber-950/95 border-amber-500/50 text-amber-100",
+            error: "bg-rose-950/95 border-rose-500/50 text-rose-100"
+          };
+          el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-2xl text-xs font-bold backdrop-blur-md transition-all duration-300 transform translate-y-2 opacity-0 ${palette[type] || palette.info}`;
+          el.textContent = msg;
+          stack.appendChild(el);
+
+          requestAnimationFrame(() => el.classList.remove("translate-y-2", "opacity-0"));
+          setTimeout(() => {
+            el.classList.add("opacity-0", "translate-y-2");
+            setTimeout(() => el.remove(), 300);
+          }, 3500);
+        } catch (e) {
+          console.warn(msg);
+        }
+      }
+
+      function naturalCompare(a, b) {
+        return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+      }
+
+      function escapeHtml(str) {
+        const d = document.createElement("div");
+        d.textContent = str;
+        return d.innerHTML;
+      }
+
+      function uid() {
+        return Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
+      }
+
+      function isImageFile(name) {
+        const low = name.toLowerCase();
+        if (low.startsWith(".") || low.includes("__macosx")) return false;
+        return /\.(jpe?g|png|webp|bmp)$/i.test(low);
+      }
+
+      function isZipFile(name) {
+        const low = name.toLowerCase();
+        if (low.startsWith(".") || low.includes("__macosx")) return false;
+        return /\.(zip|cbz)$/i.test(low);
+      }
+
+      function detectChapterFromFilename(name) {
+        const base = name.replace(/\.[^/.]+$/, "");
+        const m = base.match(/^((?:ch(?:apter)?|ep(?:isode)?|bab|vol)[\s._-]*\d+(?:\.\d+)?)/i);
+        if (m) return m[1].replace(/[_-]+/g, " ").trim();
+        return null;
+      }
+
+      /**
+       * ==========================================================================
+       * 3. PEMROSESAN UPLOAD FILE, ZIP, GALERI, & FOLDER (ANDROID & DESKTOP)
+       * ==========================================================================
+       */
+      function closeAllModals() {
+        document.getElementById("modalAddChapter").classList.add("hidden");
+        document.getElementById("modalGroupChapter").classList.add("hidden");
+        document.getElementById("modalGlossary").classList.add("hidden");
+        document.getElementById("modalSettings").classList.add("hidden");
+        document.getElementById("chapterSidebar").classList.add("-translate-x-full");
+        document.getElementById("sidebarBackdrop").classList.add("hidden");
+      }
+
+      async function handleIncomingFiles(fileList, sourceType) {
+        try {
+          closeAllModals();
+          const files = Array.from(fileList || []);
+          if (files.length === 0) return;
+
+          const archives = files.filter(f => isZipFile(f.name));
+          const images = files.filter(f => isImageFile(f.name));
+
+          if (archives.length === 0 && images.length === 0) {
+            showToast("Format file tidak didukung. Pilih gambar (JPG/PNG/WEBP) atau arsip (ZIP/CBZ).", "warning");
+            return;
+          }
+
+          const chapterMap = new Map();
+
+          // 1. Ekstrak ZIP / CBZ bila ada
+          if (archives.length > 0) {
+            if (typeof window.JSZip === "undefined") {
+              showToast("Library JSZip sedang dimuat, coba unggah gambar langsung atau muat ulang halaman.", "error");
+              return;
+            }
+            showToast(`Mengekstrak ${archives.length} file arsip...`, "info");
+            for (const arc of archives) {
+              try {
+                const zip = await window.JSZip.loadAsync(arc);
+                const zipTitle = arc.name.replace(/\.(zip|cbz)$/i, "").trim();
+                const entries = Object.values(zip.files).filter(e => !e.dir && isImageFile(e.name));
+                for (const entry of entries) {
+                  const parts = entry.name.split("/").filter(Boolean);
+                  const chName = parts.length >= 2 ? parts[parts.length - 2] : zipTitle;
+                  const blob = await entry.async("blob");
+                  const fname = parts[parts.length - 1];
+                  if (!chapterMap.has(chName)) chapterMap.set(chName, []);
+                  chapterMap.get(chName).push({ name: fname, blob });
+                }
+              } catch (zipErr) {
+                console.error("ZIP error:", zipErr);
+                showToast(`Gagal membuka arsip ${arc.name}`, "error");
+              }
+            }
+          }
+
+          // 2. Kelompokkan gambar lepas / folder
+          if (images.length > 0) {
+            // Cek apakah berasal dari folder dengan webkitRelativePath (Desktop / browser modern)
+            const hasFolderPaths = images.some(f => f.webkitRelativePath && f.webkitRelativePath.includes("/"));
+            if (hasFolderPaths) {
+              for (const img of images) {
+                const parts = img.webkitRelativePath.split("/").filter(Boolean);
+                const folderName = parts.length >= 2 ? parts[parts.length - 2] : `Chapter ${state.chapters.length + 1}`;
+                if (!chapterMap.has(folderName)) chapterMap.set(folderName, []);
+                chapterMap.get(folderName).push({ name: img.name, blob: img });
+              }
+            } else {
+              // Cek apakah nama file memiliki awalan chapter berbeda (Ch1_01.jpg, Ch2_01.jpg)
+              const prefixes = new Set(images.map(f => detectChapterFromFilename(f.name)).filter(Boolean));
+              if (prefixes.size > 1) {
+                for (const img of images) {
+                  const chName = detectChapterFromFilename(img.name) || `Chapter ${state.chapters.length + 1}`;
+                  if (!chapterMap.has(chName)) chapterMap.set(chName, []);
+                  chapterMap.get(chName).push({ name: img.name, blob: img });
+                }
+              } else if (prefixes.size === 1) {
+                const singleCh = Array.from(prefixes)[0];
+                if (!chapterMap.has(singleCh)) chapterMap.set(singleCh, []);
+                images.forEach(img => chapterMap.get(singleCh).push({ name: img.name, blob: img }));
+              } else if (archives.length === 0) {
+                // Gambar dari HP / galeri tanpa nama chapter di nama file -> tampilkan modal penamaan & pemecahan chapter cepat
+                state.pendingImages = images.map(img => ({ name: img.name, blob: img }));
+                const nextNum = state.chapters.length + 1;
+                document.getElementById("groupModalDesc").textContent = `Ditemukan ${images.length} gambar komik (${sourceType}).`;
+                const titleInput = document.getElementById("inputQuickChapterTitle");
+                titleInput.value = `Chapter ${nextNum}`;
+                document.getElementById("checkSplitEveryN").checked = false;
+                document.getElementById("modalGroupChapter").classList.remove("hidden");
+                return;
+              } else {
+                const fallbackName = `Chapter ${state.chapters.length + 1}`;
+                if (!chapterMap.has(fallbackName)) chapterMap.set(fallbackName, []);
+                images.forEach(img => chapterMap.get(fallbackName).push({ name: img.name, blob: img }));
+              }
+            }
+          }
+
+          if (chapterMap.size > 0) {
+            await addChaptersToStore(chapterMap);
+          }
+        } catch (err) {
+          console.error("Upload error:", err);
+          showToast("Terjadi kendala saat memproses file: " + err.message, "error");
+        }
+      }
+
+      // Bind native <input type="file"> listeners
+      document.getElementById("inputFiles").addEventListener("change", (e) => {
+        handleIncomingFiles(e.target.files, "File Manager");
+        e.target.value = "";
+      });
+      document.getElementById("inputGallery").addEventListener("change", (e) => {
+        handleIncomingFiles(e.target.files, "Galeri Foto");
+        e.target.value = "";
+      });
+      document.getElementById("inputFolder").addEventListener("change", (e) => {
+        handleIncomingFiles(e.target.files, "Folder");
+        e.target.value = "";
+      });
+
+      // Modal Grouping / Penamaan Chapter Cepat
+      document.getElementById("btnCancelGroup").addEventListener("click", () => {
+        state.pendingImages = null;
+        document.getElementById("modalGroupChapter").classList.add("hidden");
+      });
+      document.getElementById("btnConfirmGroup").addEventListener("click", async () => {
+        if (!state.pendingImages) return;
+        const baseTitle = document.getElementById("inputQuickChapterTitle").value.trim() || `Chapter ${state.chapters.length + 1}`;
+        const shouldSplit = document.getElementById("checkSplitEveryN").checked;
+        const perCh = Math.max(2, parseInt(document.getElementById("inputSplitCount").value, 10) || 15);
+
+        const sortedImgs = [...state.pendingImages].sort((a, b) => naturalCompare(a.name, b.name));
+        state.pendingImages = null;
+        document.getElementById("modalGroupChapter").classList.add("hidden");
+
+        const map = new Map();
+        if (shouldSplit && sortedImgs.length > perCh) {
+          let chCounter = state.chapters.length + 1;
+          for (let i = 0; i < sortedImgs.length; i += perCh) {
+            map.set(`Chapter ${chCounter++}`, sortedImgs.slice(i, i + perCh));
+          }
+        } else {
+          map.set(baseTitle, sortedImgs);
+        }
+        await addChaptersToStore(map);
+      });
+
+      /**
+       * ==========================================================================
+       * 4. BUILT-IN DEMO KOMIK GENERATOR (2 CHAPTER LANGSUNG SIAP BACA & TRANSLATE)
+       * ==========================================================================
+       */
+      function generateDemoPanelBlob(titleText, subtitleText, bubblesSpec, palette) {
+        return new Promise((resolve) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 800;
+          canvas.height = 1150;
+          const ctx = canvas.getContext("2d");
+
+          // Latar komik bergaya webtoon
+          const grad = ctx.createLinearGradient(0, 0, 0, 1150);
+          grad.addColorStop(0, palette.bgTop);
+          grad.addColorStop(1, palette.bgBottom);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 800, 1150);
+
+          // Garis panel & aksen ilustrasi sederhana
+          ctx.strokeStyle = "#0f172a";
+          ctx.lineWidth = 8;
+          ctx.strokeRect(36, 40, 728, 500);
+          ctx.strokeRect(36, 580, 728, 520);
+
+          // Siluet karakter bergaya komik
+          ctx.fillStyle = palette.accent;
+          ctx.beginPath();
+          ctx.arc(240, 340, 110, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#1e293b";
+          ctx.fillRect(150, 430, 180, 110);
+
+          ctx.fillStyle = palette.accent2;
+          ctx.beginPath();
+          ctx.arc(540, 880, 120, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(440, 975, 200, 125);
+
+          // Header kecil halaman
+          ctx.fillStyle = "rgba(255,255,255,0.75)";
+          ctx.font = "bold 20px sans-serif";
+          ctx.fillText(`${titleText} — ${subtitleText}`, 54, 78);
+
+          // Gambar balon kata asli (Bahasa Inggris)
+          bubblesSpec.forEach((b) => {
+            ctx.fillStyle = b.bg || "#ffffff";
+            ctx.strokeStyle = "#111827";
+            ctx.lineWidth = 4;
+
+            ctx.beginPath();
+            ctx.ellipse(b.cx, b.cy, b.rx, b.ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = b.ink || "#111827";
+            ctx.font = `bold ${b.fontSize || 28}px "Comic Neue", cursive`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const lineH = (b.fontSize || 28) * 1.2;
+            const startY = b.cy - ((b.lines.length - 1) * lineH) / 2;
+            b.lines.forEach((line, idx) => {
+              ctx.fillText(line, b.cx, startY + idx * lineH);
+            });
+          });
+
+          canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9);
+        });
+      }
+
+      async function loadDemoChapters() {
+        try {
+          closeAllModals();
+          showToast("Membuat 2 chapter demo komik...", "info");
+
+          const ch1p1 = await generateDemoPanelBlob(
+            "CHAPTER 1",
+            "HALAMAN 1",
+            [
+              { cx: 520, cy: 230, rx: 195, ry: 95, lines: ["WHAT?! YOU BROKE", "THROUGH THE SEAL?!"], fontSize: 27 },
+              { cx: 260, cy: 760, rx: 190, ry: 95, lines: ["I TOLD YOU...", "NOTHING CAN STOP ME!"], fontSize: 27 }
+            ],
+            { bgTop: "#cbd5e1", bgBottom: "#94a3b8", accent: "#3b82f6", accent2: "#ef4444" }
+          );
+
+          const ch1p2 = await generateDemoPanelBlob(
+            "CHAPTER 1",
+            "HALAMAN 2",
+            [
+              { cx: 480, cy: 250, rx: 210, ry: 100, lines: ["BRACE YOURSELF!", "HERE IT COMES!!"], fontSize: 29 },
+              { cx: 280, cy: 780, rx: 185, ry: 90, lines: ["NO WAY... THIS POWER", "IS INSANE!"], fontSize: 26 }
+            ],
+            { bgTop: "#bae6fd", bgBottom: "#7dd3fc", accent: "#6366f1", accent2: "#f59e0b" }
+          );
+
+          const ch2p1 = await generateDemoPanelBlob(
+            "CHAPTER 2",
+            "HALAMAN 1",
+            [
+              { cx: 500, cy: 240, rx: 205, ry: 95, lines: ["WELCOME TO CHAPTER 2!", "THE REAL FIGHT BEGINS."], fontSize: 26 },
+              { cx: 270, cy: 770, rx: 190, ry: 90, lines: ["HEH... BRING IT ON,", "OLD MAN!"], fontSize: 28 }
+            ],
+            { bgTop: "#fde68a", bgBottom: "#fcd34d", accent: "#10b981", accent2: "#8b5cf6" }
+          );
+
+          const map = new Map();
+          map.set("Chapter 1", [
+            { name: "001.jpg", blob: ch1p1 },
+            { name: "002.jpg", blob: ch1p2 }
+          ]);
+          map.set("Chapter 2", [
+            { name: "001.jpg", blob: ch2p1 }
+          ]);
+
+          await addChaptersToStore(map);
+        } catch (err) {
+          console.error(err);
+          showToast("Gagal membuat demo: " + err.message, "error");
+        }
+      }
+
+      document.getElementById("btnLoadDemoComic").addEventListener("click", loadDemoChapters);
+      document.getElementById("btnModalDemo").addEventListener("click", loadDemoChapters);
+
+      /**
+       * ==========================================================================
+       * 5. PENAMBAHAN CHAPTER & RENDER DOM INCREMENTAL (TANPA FULL REBUILD)
+       * ==========================================================================
+       */
+      async function addChaptersToStore(chapterMap) {
+        const sortedTitles = Array.from(chapterMap.keys()).sort(naturalCompare);
+        let newPagesCount = 0;
+        const wasEmpty = state.chapters.length === 0;
+
+        for (const title of sortedTitles) {
+          const rawPages = chapterMap.get(title).sort((a, b) => naturalCompare(a.name, b.name));
+          const pageObjects = rawPages.map((item, idx) => ({
+            id: uid(),
+            index: idx,
+            fileName: item.name,
+            blob: item.blob,
+            imageUrl: URL.createObjectURL(item.blob),
+            imgEl: null,
+            status: "queued", // 'queued' | 'processing' | 'done' | 'error'
+            bubbles: []
+          }));
+
+          newPagesCount += pageObjects.length;
+          const existing = state.chapters.find(c => c.title.toLowerCase() === title.toLowerCase());
+          if (existing) {
+            existing.pages.push(...pageObjects);
+          } else {
+            state.chapters.push({
+              id: uid(),
+              title,
+              pages: pageObjects
+            });
+          }
+        }
+
+        state.chapters.sort((a, b) => naturalCompare(a.title, b.title));
+
+        document.getElementById("landingSection").classList.add("hidden");
+        document.getElementById("readerSubBar").classList.remove("hidden");
+        document.getElementById("readerSection").classList.remove("hidden");
+        document.getElementById("queueHudBox").classList.remove("hidden");
+        document.getElementById("btnClearAll").classList.remove("hidden");
+        document.getElementById("btnDownloadZip").classList.remove("hidden");
+
+        renderSidebar();
+        buildReaderFeed();
+        updateQueueProgress();
+
+        showToast(`Ditambahkan ${sortedTitles.length} chapter (${newPagesCount} halaman). Memulai terjemahan paralel...`, "success");
+
+        if (wasEmpty) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        startParallelWorkers();
+      }
+
+      /**
+       * ==========================================================================
+       * 6. ANTREAN WORKER PARALEL 3x & PAYLOAD KOMPRESI CEPAT (1024px)
+       * ==========================================================================
+       */
+      function startParallelWorkers() {
+        while (state.activeWorkers < MAX_WORKERS) {
+          const hasWork = state.chapters.some(ch => ch.pages.some(p => p.status === "queued"));
+          if (!hasWork) break;
+          workerLoop();
+        }
+      }
+
+      function takeNextJob() {
+        // Prioritaskan chapter yang sedang aktif dibaca
+        const activeCh = state.chapters[state.activeChapterIndex];
+        if (activeCh) {
+          for (let pIdx = 0; pIdx < activeCh.pages.length; pIdx++) {
+            if (activeCh.pages[pIdx].status === "queued") {
+              activeCh.pages[pIdx].status = "processing";
+              return { cIdx: state.activeChapterIndex, pIdx, chapter: activeCh, page: activeCh.pages[pIdx] };
+            }
+          }
+        }
+        // Kemudian chapter-chapter berikutnya
+        for (let cIdx = 0; cIdx < state.chapters.length; cIdx++) {
+          const ch = state.chapters[cIdx];
+          for (let pIdx = 0; pIdx < ch.pages.length; pIdx++) {
+            if (ch.pages[pIdx].status === "queued") {
+              ch.pages[pIdx].status = "processing";
+              return { cIdx, pIdx, chapter: ch, page: ch.pages[pIdx] };
+            }
+          }
+        }
+        return null;
+      }
+
+      async function workerLoop() {
+        state.activeWorkers++;
+        try {
+          while (true) {
+            if (state.isPaused) {
+              await new Promise(r => setTimeout(r, 400));
+              continue;
+            }
+            const job = takeNextJob();
+            if (!job) break;
+
+            const { cIdx, pIdx, chapter, page } = job;
+            updateQueueProgress(`${chapter.title} • Hal. ${pIdx + 1}`);
+            updatePageBadgeInPlace(cIdx, pIdx);
+
+            try {
+              if (!page.imgEl) {
+                page.imgEl = await loadHtmlImage(page.imageUrl);
+              }
+              const compressedBase64 = compressImageForApi(page.imgEl, 1024);
+              const detectedBubbles = await fetchGeminiTranslation(compressedBase64, state.tone);
+
+              page.bubbles = detectedBubbles;
+              page.status = "done";
+
+              // Update kanvas & badge secara in-place TANPA menyentuh DOM lain!
+              paintPageCanvasInPlace(cIdx, pIdx);
+              updatePageBadgeInPlace(cIdx, pIdx);
+              updateDividerBadgeInPlace(cIdx);
+            } catch (err) {
+              console.error("Worker page error:", err);
+              page.status = "error";
+              updatePageBadgeInPlace(cIdx, pIdx);
+            }
+
+            renderSidebar();
+            updateQueueProgress();
+          }
+        } finally {
+          state.activeWorkers--;
+          if (state.activeWorkers === 0) updateQueueProgress();
+        }
+      }
+
+      function loadHtmlImage(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error("Gagal memuat gambar"));
+          img.src = src;
+        });
+      }
+
+      function compressImageForApi(imgEl, maxWidth) {
+        const w = imgEl.naturalWidth;
+        const h = imgEl.naturalHeight;
+        const scale = w > maxWidth ? maxWidth / w : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(w * scale);
+        canvas.height = Math.round(h * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+      }
+
+      async function fetchGeminiTranslation(base64Jpeg, tone) {
+        const toneGuide = {
+          casual: "Gunakan Bahasa Indonesia percakapan komik yang kasual, luwes, ekspresif, dan alami seperti terjemahan tim scanlator manusia (contoh: 'Sialan!', 'Seriusan?!', 'Jangan bercanda!', 'Gila...').",
+          dramatic: "Gunakan Bahasa Indonesia dramatis, emosional, dan tegas sesuai ketegangan adegan aksi/thriller.",
+          murim: "Gunakan diksi persilatan/murim/fantasi kerajaan yang luwes (aku/kau, Tetua, Sekte, Energi Dalam, Yang Mulia, 'Beraninya kau!')."
+        };
+
+        const glossaryText = state.glossary.trim()
+          ? `\nGLOSARIUM WAJIB:\n${state.glossary.trim()}\n`
+          : "";
+
+        const systemInstruction = `Kamu adalah ahli OCR Komik & Indonesian Scanlator Typesetter profesional.
+Deteksi semua balon kata, kotak narasi, balon pikiran, dan efek suara (SFX) pada halaman komik ini, lalu terjemahkan ke Bahasa Indonesia.
+
+${toneGuide[tone] || toneGuide.casual}
+${glossaryText}
+ATURAN OUTPUT JSON:
+- box_2d: [ymin, xmin, ymax, xmax] dalam koordinat normalisasi 0-1000 yang tepat mencakup area teks di dalam balon.
+- translated_text: Terjemahan Bahasa Indonesia yang ringkas, ekspresif, dan pas di dalam balon.
+- style: Pilih salah satu dari "normal" | "shout" | "thought" | "narration" | "sfx".
+- orig_lines: Perkiraan jumlah baris teks aslinya (bilangan bulat minimal 1).
+- text_color: Warna hex huruf aslinya (misal "#111827" atau "#ffffff").
+- bg_color: Warna hex latar dalam balon kata aslinya (misal "#ffffff" atau "#0f172a").`;
+
+        const payload = {
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { text: "Deteksi semua teks pada gambar komik ini dan terjemahkan ke Bahasa Indonesia yang natural." },
+                { inlineData: { mimeType: "image/jpeg", data: base64Jpeg } }
+              ]
+            }
+          ],
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  box_2d: { type: "ARRAY", items: { type: "NUMBER" } },
+                  translated_text: { type: "STRING" },
+                  style: { type: "STRING", enum: ["normal", "shout", "thought", "narration", "sfx"] },
+                  orig_lines: { type: "NUMBER" },
+                  text_color: { type: "STRING" },
+                  bg_color: { type: "STRING" }
+                },
+                required: ["box_2d", "translated_text", "style", "orig_lines", "text_color", "bg_color"]
+              }
+            }
+          }
+        };
+
+        const apiKey = getEffectiveApiKey();
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+
+            if (!res.ok) {
+              if (res.status === 400 || res.status === 403) {
+                throw new Error("API Key belum diatur atau tidak valid (cek Pengaturan).");
+              }
+              throw new Error(`HTTP ${res.status}`);
+            }
+
+            const data = await res.json();
+            const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawJson) return [];
+            const list = JSON.parse(rawJson);
+            if (!Array.isArray(list)) return [];
+
+            return list
+              .filter(item => Array.isArray(item.box_2d) && item.box_2d.length === 4 && item.translated_text)
+              .map(item => ({
+                box_2d: item.box_2d,
+                translated_text: item.translated_text.trim(),
+                style: item.style || "normal",
+                orig_lines: Math.max(1, Math.round(item.orig_lines || 1)),
+                text_color: item.text_color || "#111827",
+                bg_color: item.bg_color || "#ffffff",
+                userScale: 1.0
+              }));
+          } catch (err) {
+            if (attempt === 2 || err.message.includes("API Key")) throw err;
+            await new Promise(r => setTimeout(r, 900 * Math.pow(2, attempt)));
+          }
+        }
+        return [];
+      }
+
+      /**
+       * ==========================================================================
+       * 7. FAST 16-POINT PERIMETER SAMPLING & ORIGINAL-MATCHED CANVAS RENDERING
+       * ==========================================================================
+       */
+      function sample16PointEdgeColor(ctx, W, H, box, fallbackHex) {
+        const [ymin, xmin, ymax, xmax] = box;
+        const x0 = Math.max(0, Math.floor((xmin / 1000) * W));
+        const y0 = Math.max(0, Math.floor((ymin / 1000) * H));
+        const x1 = Math.min(W - 1, Math.ceil((xmax / 1000) * W));
+        const y1 = Math.min(H - 1, Math.ceil((ymax / 1000) * H));
+
+        const pts = [];
+        for (let i = 1; i <= 4; i++) {
+          const t = i / 5;
+          const px = Math.round(x0 + (x1 - x0) * t);
+          const py = Math.round(y0 + (y1 - y0) * t);
+          pts.push([px, y0], [px, y1], [x0, py], [x1, py]);
+        }
+
+        let rSum = 0, gSum = 0, bSum = 0, count = 0;
+        for (const [sx, sy] of pts) {
+          const d = ctx.getImageData(sx, sy, 1, 1).data;
+          rSum += d[0];
+          gSum += d[1];
+          bSum += d[2];
+          count++;
+        }
+
+        if (count === 0) return fallbackHex || "#ffffff";
+        const r = Math.round(rSum / count);
+        const g = Math.round(gSum / count);
+        const b = Math.round(bSum / count);
+        return `rgb(${r}, ${g}, ${b})`;
+      }
+
+      function getFontFamily(style) {
+        switch (style) {
+          case "shout": return '"Bangers", "Comic Neue", cursive';
+          case "sfx": return '"Anton", "Bangers", sans-serif';
+          case "thought": return '"Patrick Hand", "Comic Neue", cursive';
+          case "narration": return '"Plus Jakarta Sans", sans-serif';
+          default: return '"Comic Neue", "Plus Jakarta Sans", cursive';
+        }
+      }
+
+      function wrapWordsSmart(ctx, text, maxWidth) {
+        const paragraphs = text.split(/\n/);
+        const lines = [];
+        for (const p of paragraphs) {
+          const words = p.trim().split(/\s+/).filter(Boolean);
+          if (!words.length) continue;
+          let line = words[0];
+          for (let i = 1; i < words.length; i++) {
+            const test = line + " " + words[i];
+            if (ctx.measureText(test).width <= maxWidth) {
+              line = test;
+            } else {
+              lines.push(line);
+              line = words[i];
+            }
+          }
+          lines.push(line);
+        }
+        return lines;
+      }
+
+      function drawTranslatedPageOnCanvas(canvas, page) {
+        const img = page.imgEl;
+        if (!img) return;
+
+        const W = img.naturalWidth;
+        const H = img.naturalHeight;
+        canvas.width = W;
+        canvas.height = H;
+
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, W, H);
+        ctx.drawImage(img, 0, 0, W, H);
+
+        if (state.showRaw || !page.bubbles || page.bubbles.length === 0) return;
+
+        for (const b of page.bubbles) {
+          const [ymin, xmin, ymax, xmax] = b.box_2d;
+          const bx = (xmin / 1000) * W;
+          const by = (ymin / 1000) * H;
+          const bw = Math.max(24, ((xmax - xmin) / 1000) * W);
+          const bh = Math.max(20, ((ymax - ymin) / 1000) * H);
+
+          // 1. Sampel warna tepi balon (16 titik cepat) & isi lembut dengan rounded/ellipse fill
+          const sampledFill = b.style === "sfx"
+            ? null
+            : sample16PointEdgeColor(ctx, W, H, b.box_2d, b.bg_color);
+
+          if (sampledFill) {
+            ctx.save();
+            ctx.fillStyle = sampledFill;
+            ctx.shadowColor = sampledFill;
+            ctx.shadowBlur = Math.max(4, Math.round(Math.min(bw, bh) * 0.08));
+
+            ctx.beginPath();
+            if (b.style === "narration") {
+              const r = Math.min(10, bw * 0.08, bh * 0.08);
+              ctx.roundRect(bx, by, bw, bh, r);
+            } else {
+              ctx.ellipse(bx + bw / 2, by + bh / 2, bw * 0.52, bh * 0.52, 0, 0, Math.PI * 2);
+            }
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // 2. Hitung ukuran font langsung dari tinggi baris asli: (boxHeight / orig_lines) * 0.85
+          const origLines = Math.max(1, b.orig_lines || 1);
+          const userScale = b.userScale || 1.0;
+          let fontSize = Math.round((bh / origLines) * 0.85 * userScale);
+          const minSize = Math.max(13, Math.round(W * 0.016));
+          fontSize = Math.max(minSize, fontSize);
+
+          const fontFamily = getFontFamily(b.style);
+          const isUpper = b.style === "normal" || b.style === "shout" || b.style === "sfx";
+          const textToDraw = isUpper ? b.translated_text.toUpperCase() : b.translated_text;
+
+          const safeW = bw * 0.88;
+          const safeH = bh * 0.88;
+          let lines = [];
+          let lineH = fontSize * 1.15;
+
+          while (fontSize >= 11) {
+            ctx.font = `700 ${fontSize}px ${fontFamily}`;
+            lines = wrapWordsSmart(ctx, textToDraw, safeW);
+            lineH = fontSize * 1.15;
+            const totalH = lines.length * lineH;
+            const maxLineW = lines.reduce((acc, l) => Math.max(acc, ctx.measureText(l).width), 0);
+            if (totalH <= safeH && maxLineW <= safeW * 1.04) break;
+            fontSize -= 1;
+          }
+
+          // 3. Gambar teks terjemahan tepat di pusat balon
+          ctx.save();
+          ctx.font = `700 ${fontSize}px ${fontFamily}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+
+          const cx = bx + bw / 2;
+          const totalTextH = lines.length * lineH;
+          const startY = by + bh / 2 - totalTextH / 2 + lineH / 2;
+
+          if (b.style === "sfx" || b.style === "shout") {
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.18));
+            ctx.lineJoin = "round";
+            lines.forEach((line, i) => ctx.strokeText(line, cx, startY + i * lineH));
+          }
+
+          ctx.fillStyle = b.text_color || "#111827";
+          lines.forEach((line, i) => ctx.fillText(line, cx, startY + i * lineH));
+          ctx.restore();
+        }
+      }
+
+      /**
+       * ==========================================================================
+       * 8. RENDER READER CONTINUOUS FEED, PEMBATAS CHAPTER, & IN-PLACE UPDATES
+       * ==========================================================================
+       */
+      function renderSidebar() {
+        const container = document.getElementById("chapterListContainer");
+        document.getElementById("sidebarChapterCount").textContent = state.chapters.length;
+
+        if (state.chapters.length === 0) {
+          container.innerHTML = `<div class="text-center py-10 px-4"><p class="text-xs text-slate-500">Belum ada chapter yang dimuat.</p></div>`;
+          return;
+        }
+
+        container.innerHTML = state.chapters.map((ch, idx) => {
+          const active = idx === state.activeChapterIndex;
+          const done = ch.pages.filter(p => p.status === "done").length;
+          const total = ch.pages.length;
+          const badge = done === total && total > 0
+            ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">✓ Siap</span>`
+            : `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-bgBase text-slate-300 border border-borderSubtle">${done}/${total}</span>`;
+
+          return `
+            <button type="button" onclick="window.__jumpToChapter(${idx})" class="w-full min-h-[48px] text-left px-3 py-2 rounded-xl border transition flex items-center justify-between gap-2 ${
+              active ? "bg-indigo-600/20 border-indigo-500/60 text-white" : "bg-bgCard/70 hover:bg-bgCard border-borderSubtle text-slate-300"
+            }">
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold truncate">${escapeHtml(ch.title)}</div>
+                <div class="text-[10px] text-slate-400">${total} Halaman</div>
+              </div>
+              <div class="shrink-0">${badge}</div>
+            </button>
+          `;
+        }).join("");
+
+        syncTopHud();
+      }
+
+      function syncTopHud() {
+        const ch = state.chapters[state.activeChapterIndex];
+        if (!ch) return;
+
+        const sel = document.getElementById("hudChapterSelect");
+        if (sel.options.length !== state.chapters.length) {
+          sel.innerHTML = state.chapters.map((c, i) => `<option value="${i}">${escapeHtml(c.title)}</option>`).join("");
+        }
+        sel.value = String(state.activeChapterIndex);
+
+        const pageNum = state.readerMode === "single"
+          ? (state.singleDividerScreen ? ch.pages.length : state.singlePageIndex + 1)
+          : (state.activePageIndex + 1);
+        document.getElementById("hudPageBadge").textContent = `Hal ${Math.min(ch.pages.length, Math.max(1, pageNum))}/${ch.pages.length}`;
+
+        const hasPrev = state.activeChapterIndex > 0;
+        const hasNext = state.activeChapterIndex < state.chapters.length - 1;
+        document.getElementById("btnPrevChTop").disabled = !hasPrev;
+        document.getElementById("btnPrevChBottom").disabled = !hasPrev;
+        document.getElementById("btnNextChTop").disabled = !hasNext;
+        document.getElementById("btnNextChBottom").disabled = !hasNext;
+
+        document.getElementById("bottomFooterTitle").textContent = ch.title;
+        document.getElementById("bottomFooterHint").textContent = (state.continuousRead && state.readerMode === "webtoon" && hasNext)
+          ? "Terus gulir ke bawah untuk lanjut otomatis ke chapter berikutnya."
+          : (hasNext ? "Selesai membaca chapter ini?" : "Anda berada di akhir seluruh chapter yang dimuat.");
+      }
+
+      function createChapterDividerNode(cIdx) {
+        const ch = state.chapters[cIdx];
+        const prevCh = cIdx > 0 ? state.chapters[cIdx - 1] : null;
+        const done = ch.pages.filter(p => p.status === "done").length;
+        const total = ch.pages.length;
+
+        const div = document.createElement("div");
+        div.id = `divider-${cIdx}`;
+        div.dataset.cIdx = String(cIdx);
+        div.dataset.pIdx = "0";
+        div.className = `w-full ${cIdx === 0 ? "mb-4" : "my-8 sm:my-12"} px-2 sm:px-0 select-none`;
+
+        const prevLine = prevCh ? `
+          <div class="flex items-center gap-3 mb-4">
+            <div class="h-px flex-1 bg-borderSubtle"></div>
+            <span class="px-3 py-1 rounded-full bg-bgBar border border-borderSubtle text-[10px] font-extrabold uppercase tracking-widest text-slate-400">
+              ✓ Akhir ${escapeHtml(prevCh.title)}
+            </span>
+            <div class="h-px flex-1 bg-borderSubtle"></div>
+          </div>
+        ` : "";
+
+        const statusBadge = (done === total && total > 0)
+          ? `<span id="divider-badge-${cIdx}" class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">✓ ${total} Halaman • Siap Dibaca</span>`
+          : `<span id="divider-badge-${cIdx}" class="px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-[11px] font-bold">⚡ Menerjemahkan (${done}/${total} Hal)...</span>`;
+
+        div.innerHTML = `
+          ${prevLine}
+          <div class="rounded-3xl bg-gradient-to-br from-bgBar via-bgCard to-indigo-950/50 border-2 border-indigo-500/45 shadow-2xl p-5 sm:p-7 text-center">
+            <span class="inline-block px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-[10px] font-extrabold uppercase tracking-widest mb-2">
+              ${cIdx === 0 ? "📖 Mulai Membaca" : `📖 Lanjut ke ${escapeHtml(ch.title)}`}
+            </span>
+            <h3 class="text-lg sm:text-2xl font-extrabold text-white mb-2.5">${escapeHtml(ch.title)}</h3>
+            <div class="mb-3">${statusBadge}</div>
+            <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
+              <span class="animate-bounce-soft text-indigo-400">↓</span>
+              <span>Terus gulir ke bawah untuk membaca</span>
+            </div>
+          </div>
+        `;
+        return div;
+      }
+
+      function updateDividerBadgeInPlace(cIdx) {
+        const badge = document.getElementById(`divider-badge-${cIdx}`);
+        const ch = state.chapters[cIdx];
+        if (!badge || !ch) return;
+        const done = ch.pages.filter(p => p.status === "done").length;
+        const total = ch.pages.length;
+        if (done === total && total > 0) {
+          badge.className = "px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold";
+          badge.textContent = `✓ ${total} Halaman • Siap Dibaca`;
+        } else {
+          badge.textContent = `⚡ Menerjemahkan (${done}/${total} Hal)...`;
+        }
+      }
+
+      function createPageNode(cIdx, pIdx) {
+        const wrapper = document.createElement("div");
+        wrapper.id = `page-wrap-${cIdx}-${pIdx}`;
+        wrapper.dataset.cIdx = String(cIdx);
+        wrapper.dataset.pIdx = String(pIdx);
+        wrapper.className = `w-full relative bg-bgBar ${state.readerMode === "webtoon" ? "mb-0" : "rounded-2xl overflow-hidden shadow-2xl border border-borderSubtle"}`;
+
+        wrapper.innerHTML = `
+          <div id="page-status-${cIdx}-${pIdx}" class="hidden absolute top-3 left-3 z-10 px-3 py-1.5 rounded-xl bg-bgBar/90 backdrop-blur-md border border-borderSubtle text-xs font-bold flex items-center gap-2 pointer-events-auto"></div>
+          <div id="stage-${cIdx}-${pIdx}" class="page-stage">
+            <canvas id="canvas-${cIdx}-${pIdx}" class="w-full h-auto block"></canvas>
+            <div id="hitboxes-${cIdx}-${pIdx}" class="hitbox-layer absolute inset-0"></div>
+          </div>
+        `;
+
+        const stage = wrapper.querySelector(`#stage-${cIdx}-${pIdx}`);
+        stage.addEventListener("click", (e) => {
+          if (!state.editBubblesMode) {
+            document.body.classList.toggle("hud-hidden");
+            return;
+          }
+          if (state.addBubbleCursor) {
+            const rect = stage.getBoundingClientRect();
+            const cx = ((e.clientX - rect.left) / rect.width) * 1000;
+            const cy = ((e.clientY - rect.top) / rect.height) * 1000;
+            const page = state.chapters[cIdx]?.pages[pIdx];
+            if (!page) return;
+
+            page.bubbles.push({
+              box_2d: [Math.max(0, cy - 45), Math.max(0, cx - 90), Math.min(1000, cy + 45), Math.min(1000, cx + 90)],
+              translated_text: "TEKS BARU",
+              style: "normal",
+              orig_lines: 1,
+              text_color: "#111827",
+              bg_color: "#ffffff",
+              userScale: 1.0
+            });
+            page.status = "done";
+            setAddBubbleMode(false);
+            paintPageCanvasInPlace(cIdx, pIdx);
+            openBubbleEditor(cIdx, pIdx, page.bubbles.length - 1);
+          }
+        });
+
+        return wrapper;
+      }
+
+      async function paintPageCanvasInPlace(cIdx, pIdx) {
+        const page = state.chapters[cIdx]?.pages[pIdx];
+        const canvas = document.getElementById(`canvas-${cIdx}-${pIdx}`);
+        if (!page || !canvas) return;
+
+        if (!page.imgEl) {
+          try {
+            page.imgEl = await loadHtmlImage(page.imageUrl);
+          } catch (e) {
+            return;
+          }
+        }
+
+        drawTranslatedPageOnCanvas(canvas, page);
+        renderHitboxesInPlace(cIdx, pIdx);
+      }
+
+      function renderHitboxesInPlace(cIdx, pIdx) {
+        const page = state.chapters[cIdx]?.pages[pIdx];
+        const layer = document.getElementById(`hitboxes-${cIdx}-${pIdx}`);
+        const canvas = document.getElementById(`canvas-${cIdx}-${pIdx}`);
+        if (!page || !layer || !canvas) return;
+
+        layer.innerHTML = "";
+        if (state.showRaw || !page.bubbles) return;
+
+        page.bubbles.forEach((b, bIdx) => {
+          const [ymin, xmin, ymax, xmax] = b.box_2d;
+          const boxEl = document.createElement("div");
+          const isSel = state.selectedBubble &&
+            state.selectedBubble.cIdx === cIdx &&
+            state.selectedBubble.pIdx === pIdx &&
+            state.selectedBubble.bIdx === bIdx;
+
+          boxEl.className = `bubble-box ${isSel ? "active-bubble" : ""}`;
+          boxEl.style.top = `${(ymin / 1000) * 100}%`;
+          boxEl.style.left = `${(xmin / 1000) * 100}%`;
+          boxEl.style.width = `${((xmax - xmin) / 1000) * 100}%`;
+          boxEl.style.height = `${((ymax - ymin) / 1000) * 100}%`;
+
+          let dragging = false, sx = 0, sy = 0, orig = [...b.box_2d];
+          boxEl.addEventListener("pointerdown", (e) => {
+            if (!state.editBubblesMode || state.addBubbleCursor) return;
+            e.stopPropagation();
+            openBubbleEditor(cIdx, pIdx, bIdx);
+            dragging = true;
+            sx = e.clientX;
+            sy = e.clientY;
+            orig = [...b.box_2d];
+            boxEl.setPointerCapture(e.pointerId);
+          });
+
+          boxEl.addEventListener("pointermove", (e) => {
+            if (!dragging) return;
+            const rect = layer.getBoundingClientRect();
+            const dx = ((e.clientX - sx) / rect.width) * 1000;
+            const dy = ((e.clientY - sy) / rect.height) * 1000;
+            const w = orig[3] - orig[1];
+            const h = orig[2] - orig[0];
+            const nx = Math.max(0, Math.min(1000 - w, orig[1] + dx));
+            const ny = Math.max(0, Math.min(1000 - h, orig[0] + dy));
+            b.box_2d = [ny, nx, ny + h, nx + w];
+            boxEl.style.left = `${(nx / 1000) * 100}%`;
+            boxEl.style.top = `${(ny / 1000) * 100}%`;
+            drawTranslatedPageOnCanvas(canvas, page);
+          });
+
+          boxEl.addEventListener("pointerup", (e) => {
+            if (dragging) {
+              dragging = false;
+              boxEl.releasePointerCapture(e.pointerId);
+            }
+          });
+
+          layer.appendChild(boxEl);
+        });
+      }
+
+      function updatePageBadgeInPlace(cIdx, pIdx) {
+        const el = document.getElementById(`page-status-${cIdx}-${pIdx}`);
+        const page = state.chapters[cIdx]?.pages[pIdx];
+        if (!el || !page) return;
+
+        if (page.status === "queued") {
+          el.classList.remove("hidden");
+          el.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span class="text-slate-300">Hal. ${pIdx + 1} • Antrean</span>`;
+        } else if (page.status === "processing") {
+          el.classList.remove("hidden");
+          el.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-indigo-400 animate-ping"></span><span class="text-indigo-200">Hal. ${pIdx + 1} • Menerjemahkan...</span>`;
+        } else if (page.status === "error") {
+          el.classList.remove("hidden");
+          el.innerHTML = `<span class="text-rose-400">⚠ Gagal Hal. ${pIdx + 1}</span><button type="button" onclick="window.__retryPage(${cIdx},${pIdx})" class="ml-1 px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40">Ulangi</button>`;
+        } else {
+          el.classList.add("hidden");
+        }
+      }
+
+      function setupScrollSpy() {
+        if (scrollSpyObserver) scrollSpyObserver.disconnect();
+        if (state.readerMode !== "webtoon") return;
+
+        scrollSpyObserver = new IntersectionObserver(
+          (entries) => {
+            if (isAutoScrolling) return;
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                const cIdx = parseInt(entry.target.dataset.cIdx, 10);
+                const pIdx = parseInt(entry.target.dataset.pIdx || "0", 10);
+                if (!isNaN(cIdx)) {
+                  const chChanged = state.activeChapterIndex !== cIdx;
+                  state.activeChapterIndex = cIdx;
+                  state.activePageIndex = isNaN(pIdx) ? 0 : pIdx;
+                  if (chChanged) {
+                    renderSidebar();
+                    startParallelWorkers();
+                  } else {
+                    syncTopHud();
+                  }
+                }
+              }
+            }
+          },
+          { root: null, rootMargin: "-35% 0px -50% 0px", threshold: 0 }
+        );
+
+        document.querySelectorAll("[data-c-idx]").forEach(el => scrollSpyObserver.observe(el));
+      }
+
+      function buildReaderFeed() {
+        const feed = document.getElementById("feedContainer");
+        feed.innerHTML = "";
+        const singleNav = document.getElementById("singleModeNav");
+
+        if (state.readerMode === "webtoon") {
+          singleNav.classList.add("hidden");
+          const startIdx = state.continuousRead ? 0 : state.activeChapterIndex;
+          const endIdx = state.continuousRead ? state.chapters.length - 1 : state.activeChapterIndex;
+
+          for (let cIdx = startIdx; cIdx <= endIdx; cIdx++) {
+            const ch = state.chapters[cIdx];
+            const section = document.createElement("section");
+            section.id = `chapter-sec-${cIdx}`;
+            section.className = "w-full flex flex-col items-center";
+            section.appendChild(createChapterDividerNode(cIdx));
+
+            ch.pages.forEach((_, pIdx) => {
+              section.appendChild(createPageNode(cIdx, pIdx));
+            });
+
+            feed.appendChild(section);
+
+            ch.pages.forEach((_, pIdx) => {
+              paintPageCanvasInPlace(cIdx, pIdx);
+              updatePageBadgeInPlace(cIdx, pIdx);
+            });
+          }
+          setupScrollSpy();
+        } else {
+          if (scrollSpyObserver) scrollSpyObserver.disconnect();
+          singleNav.classList.remove("hidden");
+
+          const ch = state.chapters[state.activeChapterIndex];
+          if (!ch) return;
+
+          if (state.singleDividerScreen && state.continuousRead && state.activeChapterIndex < state.chapters.length - 1) {
+            const nextIdx = state.activeChapterIndex + 1;
+            const nextCh = state.chapters[nextIdx];
+            document.getElementById("singlePageCounter").textContent = "Batas Ch";
+            document.getElementById("btnSinglePrev").disabled = false;
+            document.getElementById("btnSingleNext").disabled = false;
+
+            const card = document.createElement("div");
+            card.className = "w-full my-4 p-8 rounded-3xl bg-gradient-to-br from-bgBar via-bgCard to-indigo-950/60 border-2 border-indigo-500/50 text-center shadow-2xl";
+            card.innerHTML = `
+              <span class="inline-block px-3 py-1 rounded-full bg-bgBase border border-borderSubtle text-[11px] font-extrabold uppercase tracking-widest text-slate-400 mb-3">
+                ✓ Akhir ${escapeHtml(ch.title)}
+              </span>
+              <h3 class="text-xl sm:text-2xl font-extrabold text-white mb-2">Lanjut ke ${escapeHtml(nextCh.title)}</h3>
+              <p class="text-xs text-slate-400 mb-6">${nextCh.pages.length} Halaman • Mode Baca Sambung</p>
+              <button id="btnEnterNextChSlide" type="button" class="min-h-[46px] px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-indigo-600/30">
+                Baca ${escapeHtml(nextCh.title)} →
+              </button>
+            `;
+            feed.appendChild(card);
+            document.getElementById("btnEnterNextChSlide").addEventListener("click", () => {
+              state.singleDividerScreen = false;
+              state.activeChapterIndex = nextIdx;
+              state.singlePageIndex = 0;
+              renderSidebar();
+              buildReaderFeed();
+              startParallelWorkers();
+            });
+            return;
+          }
+
+          const pIdx = Math.min(state.singlePageIndex, ch.pages.length - 1);
+          state.singlePageIndex = pIdx;
+          document.getElementById("singlePageCounter").textContent = `${pIdx + 1} / ${ch.pages.length}`;
+          document.getElementById("btnSinglePrev").disabled = (state.activeChapterIndex === 0 && pIdx === 0);
+          document.getElementById("btnSingleNext").disabled = state.continuousRead
+            ? (state.activeChapterIndex === state.chapters.length - 1 && pIdx === ch.pages.length - 1)
+            : (pIdx >= ch.pages.length - 1);
+
+          if (pIdx === 0) feed.appendChild(createChapterDividerNode(state.activeChapterIndex));
+          feed.appendChild(createPageNode(state.activeChapterIndex, pIdx));
+          paintPageCanvasInPlace(state.activeChapterIndex, pIdx);
+          updatePageBadgeInPlace(state.activeChapterIndex, pIdx);
+        }
+
+        syncTopHud();
+      }
+
+      window.__jumpToChapter = function (idx) {
+        if (idx < 0 || idx >= state.chapters.length) return;
+        state.activeChapterIndex = idx;
+        state.activePageIndex = 0;
+        state.singlePageIndex = 0;
+        state.singleDividerScreen = false;
+        closeBubbleEditor();
+        closeAllModals();
+
+        if (state.readerMode === "webtoon" && state.continuousRead) {
+          renderSidebar();
+          const target = document.getElementById(`chapter-sec-${idx}`);
+          if (target) {
+            isAutoScrolling = true;
+            target.scrollIntoView({ behavior: "smooth", block: "start" });
+            setTimeout(() => { isAutoScrolling = false; }, 650);
+          }
+        } else {
+          renderSidebar();
+          buildReaderFeed();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        startParallelWorkers();
+      };
+
+      window.__retryPage = function (cIdx, pIdx) {
+        const page = state.chapters[cIdx]?.pages[pIdx];
+        if (!page) return;
+        page.status = "queued";
+        updatePageBadgeInPlace(cIdx, pIdx);
+        renderSidebar();
+        updateQueueProgress();
+        startParallelWorkers();
+      };
+
+      function updateQueueProgress(label) {
+        let total = 0, done = 0, running = false;
+        for (const ch of state.chapters) {
+          for (const p of ch.pages) {
+            total++;
+            if (p.status === "done") done++;
+            if (p.status === "queued" || p.status === "processing") running = true;
+          }
+        }
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        document.getElementById("queueProgressBar").style.width = `${pct}%`;
+        const lbl = document.getElementById("queueLabel");
+        if (state.isPaused) {
+          lbl.textContent = `Dijeda (${done}/${total} hal)`;
+        } else if (running) {
+          lbl.textContent = `Selesai ${done}/${total} hal${label ? " • " + label : ""}`;
+        } else if (total > 0) {
+          lbl.textContent = `Selesai ${done}/${total} hal • Siap Dibaca!`;
+        }
+      }
+
+      /**
+       * ==========================================================================
+       * 9. FLOATING BUBBLE EDITOR (HANYA SAAT EDIT BALON: ON)
+       * ==========================================================================
+       */
+      function openBubbleEditor(cIdx, pIdx, bIdx) {
+        if (!state.editBubblesMode) return;
+        const b = state.chapters[cIdx]?.pages[pIdx]?.bubbles[bIdx];
+        if (!b) return;
+
+        const prev = state.selectedBubble;
+        state.selectedBubble = { cIdx, pIdx, bIdx };
+        if (prev && (prev.cIdx !== cIdx || prev.pIdx !== pIdx)) {
+          renderHitboxesInPlace(prev.cIdx, prev.pIdx);
+        }
+        renderHitboxesInPlace(cIdx, pIdx);
+
+        document.getElementById("floatingBubbleEditor").classList.remove("hidden");
+        document.getElementById("editBubbleText").value = b.translated_text || "";
+        document.getElementById("editBubbleStyle").value = b.style || "normal";
+        const pct = Math.round((b.userScale || 1.0) * 100);
+        document.getElementById("editBubbleScale").value = pct;
+        document.getElementById("editScaleLabel").textContent = `${pct}%`;
+        document.getElementById("editBubbleColor").value = b.text_color || "#111827";
+      }
+
+      function closeBubbleEditor() {
+        const prev = state.selectedBubble;
+        state.selectedBubble = null;
+        document.getElementById("floatingBubbleEditor").classList.add("hidden");
+        if (prev) renderHitboxesInPlace(prev.cIdx, prev.pIdx);
+      }
+
+      function applyEditorChanges() {
+        if (!state.selectedBubble) return;
+        const { cIdx, pIdx, bIdx } = state.selectedBubble;
+        const b = state.chapters[cIdx]?.pages[pIdx]?.bubbles[bIdx];
+        if (!b) return;
+
+        b.translated_text = document.getElementById("editBubbleText").value;
+        b.style = document.getElementById("editBubbleStyle").value;
+        const pct = parseInt(document.getElementById("editBubbleScale").value, 10) || 100;
+        b.userScale = pct / 100;
+        document.getElementById("editScaleLabel").textContent = `${pct}%`;
+        b.text_color = document.getElementById("editBubbleColor").value;
+
+        paintPageCanvasInPlace(cIdx, pIdx);
+      }
+
+      window.nudgeSelectedBubble = function (dx, dy) {
+        if (!state.selectedBubble) return;
+        const { cIdx, pIdx, bIdx } = state.selectedBubble;
+        const b = state.chapters[cIdx]?.pages[pIdx]?.bubbles[bIdx];
+        if (!b) return;
+        const [y1, x1, y2, x2] = b.box_2d;
+        b.box_2d = [
+          Math.max(0, Math.min(990, y1 + dy)),
+          Math.max(0, Math.min(990, x1 + dx)),
+          Math.max(10, Math.min(1000, y2 + dy)),
+          Math.max(10, Math.min(1000, x2 + dx))
+        ];
+        paintPageCanvasInPlace(cIdx, pIdx);
+      };
+
+      function setAddBubbleMode(val) {
+        state.addBubbleCursor = val;
+        const btn = document.getElementById("btnAddManualBubble");
+        if (val) {
+          document.body.classList.add("add-bubble-cursor");
+          btn.classList.add("bg-indigo-600", "text-white");
+          showToast("Ketuk area gambar mana saja untuk menambah balon teks baru.", "info");
+        } else {
+          document.body.classList.remove("add-bubble-cursor");
+          btn.classList.remove("bg-indigo-600", "text-white");
+        }
+      }
+
+      document.getElementById("editBubbleText").addEventListener("input", applyEditorChanges);
+      document.getElementById("editBubbleStyle").addEventListener("change", applyEditorChanges);
+      document.getElementById("editBubbleScale").addEventListener("input", applyEditorChanges);
+      document.getElementById("editBubbleColor").addEventListener("input", applyEditorChanges);
+      document.getElementById("btnCloseEditor").addEventListener("click", closeBubbleEditor);
+      document.getElementById("btnDeleteBubble").addEventListener("click", () => {
+        if (!state.selectedBubble) return;
+        const { cIdx, pIdx, bIdx } = state.selectedBubble;
+        const page = state.chapters[cIdx]?.pages[pIdx];
+        if (page) page.bubbles.splice(bIdx, 1);
+        closeBubbleEditor();
+        paintPageCanvasInPlace(cIdx, pIdx);
+        showToast("Balon teks dihapus.", "info");
+      });
+
+      /**
+       * ==========================================================================
+       * 10. EVENT LISTENERS KONTROL UI (SEMUA TERPASANG BERSIH & RESPONSIF)
+       * ==========================================================================
+       */
+      // Sidebar Mobile
+      document.getElementById("btnToggleSidebar").addEventListener("click", () => {
+        document.getElementById("chapterSidebar").classList.toggle("-translate-x-full");
+        document.getElementById("sidebarBackdrop").classList.toggle("hidden");
+      });
+      document.getElementById("sidebarBackdrop").addEventListener("click", closeAllModals);
+
+      // Modal Tambah Chapter
+      document.getElementById("btnOpenAddModal").addEventListener("click", () => {
+        document.getElementById("modalAddChapter").classList.remove("hidden");
+      });
+      document.getElementById("btnCloseAddModal").addEventListener("click", () => {
+        document.getElementById("modalAddChapter").classList.add("hidden");
+      });
+
+      // Modal Glosarium
+      document.getElementById("btnOpenGlossary").addEventListener("click", () => {
+        document.getElementById("textareaGlossary").value = state.glossary;
+        document.getElementById("modalGlossary").classList.remove("hidden");
+      });
+      document.getElementById("btnCloseGlossary").addEventListener("click", () => {
+        document.getElementById("modalGlossary").classList.add("hidden");
+      });
+      document.getElementById("btnSaveGlossary").addEventListener("click", () => {
+        state.glossary = document.getElementById("textareaGlossary").value;
+        safeStorageSet("komikscan_pro_glossary", state.glossary);
+        document.getElementById("modalGlossary").classList.add("hidden");
+        showToast("Glosarium disimpan!", "success");
+      });
+
+      // Modal Pengaturan API Key
+      document.getElementById("btnOpenSettings").addEventListener("click", () => {
+        document.getElementById("inputApiKey").value = state.customApiKey;
+        document.getElementById("modalSettings").classList.remove("hidden");
+      });
+      document.getElementById("btnCloseSettings").addEventListener("click", () => {
+        document.getElementById("modalSettings").classList.add("hidden");
+      });
+      document.getElementById("btnSaveSettings").addEventListener("click", () => {
+        state.customApiKey = document.getElementById("inputApiKey").value.trim();
+        safeStorageSet("komikscan_pro_apikey", state.customApiKey);
+        document.getElementById("modalSettings").classList.add("hidden");
+        showToast("Pengaturan API Key disimpan.", "success");
+      });
+
+      // Gaya Bahasa
+      const toneDescriptions = {
+        casual: "Bahasa Indonesia luwes, ekspresif, & terasa seperti terjemahan manusia.",
+        dramatic: "Nada bicara emosional & dramatis untuk adegan penuh ketegangan.",
+        murim: "Diksi persilatan & kerajaan yang elegan (aku/kau, Tetua, Sekte, Yang Mulia)."
+      };
+      document.getElementById("toneSelect").addEventListener("change", (e) => {
+        state.tone = e.target.value;
+        document.getElementById("toneHint").textContent = toneDescriptions[state.tone] || "";
+      });
+
+      // Pause / Resume Worker
+      document.getElementById("btnPauseResume").addEventListener("click", (e) => {
+        state.isPaused = !state.isPaused;
+        e.target.textContent = state.isPaused ? "Lanjut" : "Jeda";
+        updateQueueProgress();
+      });
+
+      // Dropdown & Tombol Navigasi Chapter
+      document.getElementById("hudChapterSelect").addEventListener("change", (e) => {
+        window.__jumpToChapter(parseInt(e.target.value, 10));
+      });
+      document.getElementById("btnPrevChTop").addEventListener("click", () => window.__jumpToChapter(state.activeChapterIndex - 1));
+      document.getElementById("btnNextChTop").addEventListener("click", () => window.__jumpToChapter(state.activeChapterIndex + 1));
+      document.getElementById("btnPrevChBottom").addEventListener("click", () => window.__jumpToChapter(state.activeChapterIndex - 1));
+      document.getElementById("btnNextChBottom").addEventListener("click", () => window.__jumpToChapter(state.activeChapterIndex + 1));
+
+      // Baca Sambung Toggle
+      document.getElementById("btnToggleContinuous").addEventListener("click", (e) => {
+        state.continuousRead = !state.continuousRead;
+        state.singleDividerScreen = false;
+        if (state.continuousRead) {
+          e.target.textContent = "🔗 Baca Sambung: ON";
+          e.target.className = "min-h-[40px] px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/45 text-xs font-extrabold text-emerald-300";
+          showToast("Baca Sambung ON: semua chapter tersambung otomatis.", "success");
+        } else {
+          e.target.textContent = "🔗 Baca Sambung: OFF";
+          e.target.className = "min-h-[40px] px-3 rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-xs font-bold text-slate-300";
+          showToast("Baca Sambung OFF: tampilkan satu chapter per layar.", "info");
+        }
+        buildReaderFeed();
+      });
+
+      // Mode Webtoon vs Halaman
+      document.getElementById("btnModeWebtoon").addEventListener("click", () => {
+        state.readerMode = "webtoon";
+        state.singleDividerScreen = false;
+        document.getElementById("btnModeWebtoon").className = "min-h-[36px] px-2.5 rounded-lg text-xs font-bold bg-indigo-600 text-white";
+        document.getElementById("btnModeSingle").className = "min-h-[36px] px-2.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white";
+        buildReaderFeed();
+      });
+      document.getElementById("btnModeSingle").addEventListener("click", () => {
+        state.readerMode = "single";
+        state.singleDividerScreen = false;
+        state.singlePageIndex = state.activePageIndex || 0;
+        document.getElementById("btnModeSingle").className = "min-h-[36px] px-2.5 rounded-lg text-xs font-bold bg-indigo-600 text-white";
+        document.getElementById("btnModeWebtoon").className = "min-h-[36px] px-2.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white";
+        buildReaderFeed();
+      });
+
+      // Navigasi Single Page
+      document.getElementById("btnSinglePrev").addEventListener("click", () => {
+        closeBubbleEditor();
+        if (state.singleDividerScreen) {
+          state.singleDividerScreen = false;
+          buildReaderFeed();
+          return;
+        }
+        if (state.singlePageIndex > 0) {
+          state.singlePageIndex--;
+          buildReaderFeed();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else if (state.continuousRead && state.activeChapterIndex > 0) {
+          state.activeChapterIndex--;
+          const prevCh = state.chapters[state.activeChapterIndex];
+          state.singlePageIndex = Math.max(0, prevCh.pages.length - 1);
+          renderSidebar();
+          buildReaderFeed();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      });
+
+      document.getElementById("btnSingleNext").addEventListener("click", () => {
+        const ch = state.chapters[state.activeChapterIndex];
+        if (!ch) return;
+        closeBubbleEditor();
+        if (state.singleDividerScreen) {
+          state.singleDividerScreen = false;
+          state.activeChapterIndex++;
+          state.singlePageIndex = 0;
+          renderSidebar();
+          buildReaderFeed();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          startParallelWorkers();
+          return;
+        }
+        if (state.singlePageIndex < ch.pages.length - 1) {
+          state.singlePageIndex++;
+          buildReaderFeed();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else if (state.continuousRead && state.activeChapterIndex < state.chapters.length - 1) {
+          state.singleDividerScreen = true;
+          buildReaderFeed();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      });
+
+      // Sakelar Edit Balon: OFF default
+      document.getElementById("btnToggleEditBalon").addEventListener("click", (e) => {
+        state.editBubblesMode = !state.editBubblesMode;
+        const addBtn = document.getElementById("btnAddManualBubble");
+        if (state.editBubblesMode) {
+          document.body.classList.add("edit-bubbles-on");
+          e.target.textContent = "✏️ Edit Balon: ON";
+          e.target.className = "min-h-[40px] px-3 rounded-xl bg-amber-500/25 border border-amber-500/60 text-xs font-extrabold text-amber-300";
+          addBtn.classList.remove("hidden");
+          showToast("Mode Edit Balon aktif. Ketuk balon untuk mengubah teks/ukuran.", "info");
+        } else {
+          document.body.classList.remove("edit-bubbles-on");
+          e.target.textContent = "✏️ Edit Balon: OFF";
+          e.target.className = "min-h-[40px] px-3 rounded-xl bg-bgCard hover:bg-slate-800 border border-borderSubtle text-xs font-bold text-slate-300";
+          addBtn.classList.add("hidden");
+          setAddBubbleMode(false);
+          closeBubbleEditor();
+        }
+      });
+
+      document.getElementById("btnAddManualBubble").addEventListener("click", () => {
+        setAddBubbleMode(!state.addBubbleCursor);
+      });
+
+      // Tahan Lihat Asli (Raw)
+      function toggleRawView(show) {
+        if (state.showRaw === show) return;
+        state.showRaw = show;
+        state.chapters.forEach((ch, cIdx) => {
+          ch.pages.forEach((_, pIdx) => paintPageCanvasInPlace(cIdx, pIdx));
+        });
+      }
+      const btnRaw = document.getElementById("btnHoldRaw");
+      btnRaw.addEventListener("mousedown", () => toggleRawView(true));
+      btnRaw.addEventListener("mouseup", () => toggleRawView(false));
+      btnRaw.addEventListener("mouseleave", () => toggleRawView(false));
+      btnRaw.addEventListener("touchstart", (e) => { e.preventDefault(); toggleRawView(true); });
+      btnRaw.addEventListener("touchend", () => toggleRawView(false));
+
+      // Simpan ZIP Chapter Aktif
+      document.getElementById("btnDownloadZip").addEventListener("click", async () => {
+        const ch = state.chapters[state.activeChapterIndex];
+        if (!ch || typeof window.JSZip === "undefined") return;
+        showToast(`Menyiapkan ZIP untuk ${ch.title}...`, "info");
+        const zip = new window.JSZip();
+        for (let i = 0; i < ch.pages.length; i++) {
+          const p = ch.pages[i];
+          if (!p.imgEl) p.imgEl = await loadHtmlImage(p.imageUrl);
+          const temp = document.createElement("canvas");
+          drawTranslatedPageOnCanvas(temp, p);
+          const blob = await new Promise(r => temp.toBlob(r, "image/jpeg", 0.92));
+          zip.file(`${String(i + 1).padStart(3, "0")}_ID.jpg`, blob);
+        }
+        const out = await zip.generateAsync({ type: "blob" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(out);
+        a.download = `${ch.title.replace(/[^a-zA-Z0-9_-]/g, "_")}_ID.zip`;
+        a.click();
+        showToast("Berhasil mengunduh ZIP chapter!", "success");
+      });
+
+      // Hapus Semua Chapter
+      document.getElementById("btnClearAll").addEventListener("click", () => {
+        if (scrollSpyObserver) scrollSpyObserver.disconnect();
+        state.chapters.forEach(ch => ch.pages.forEach(p => { if (p.imageUrl) URL.revokeObjectURL(p.imageUrl); }));
+        state.chapters = [];
+        state.activeChapterIndex = 0;
+        state.activePageIndex = 0;
+        state.singlePageIndex = 0;
+        state.singleDividerScreen = false;
+        closeBubbleEditor();
+
+        document.getElementById("landingSection").classList.remove("hidden");
+        document.getElementById("readerSubBar").classList.add("hidden");
+        document.getElementById("readerSection").classList.add("hidden");
+        document.getElementById("queueHudBox").classList.add("hidden");
+        document.getElementById("btnClearAll").classList.add("hidden");
+        document.getElementById("btnDownloadZip").classList.add("hidden");
+        renderSidebar();
+        showToast("Semua chapter dihapus.", "info");
+      });
+
+      // Drag & Drop pada Landing Dropzone
+      const dropzone = document.getElementById("landingDropzone");
+      dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropzone.classList.add("border-indigo-500", "bg-indigo-500/10");
+      });
+      dropzone.addEventListener("dragleave", () => {
+        dropzone.classList.remove("border-indigo-500", "bg-indigo-500/10");
+      });
+      dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("border-indigo-500", "bg-indigo-500/10");
+        if (e.dataTransfer?.files?.length) {
+          handleIncomingFiles(e.dataTransfer.files, "Drag & Drop");
+        }
+      });
+
+      // Keyboard Shortcuts
+      document.addEventListener("keydown", (e) => {
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+        if (e.key.toLowerCase() === "r") toggleRawView(true);
+        if (e.key === "ArrowLeft" && state.readerMode === "single") document.getElementById("btnSinglePrev").click();
+        if (e.key === "ArrowRight" && state.readerMode === "single") document.getElementById("btnSingleNext").click();
+      });
+      document.addEventListener("keyup", (e) => {
+        if (e.key.toLowerCase() === "r") toggleRawView(false);
+      });
+    })();
+  </script>
+</body>
+</html>
+```
